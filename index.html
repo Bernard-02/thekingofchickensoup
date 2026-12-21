@@ -14,11 +14,16 @@
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="Logo/Website Favicon.png">
 
+    <!-- Google Fonts CDN（線上優先；離線展演自動退回 vendor/fonts 本地字檔）-->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,300..500,0..1,0&display=swap">
+
     <!-- CSS -->
     <!-- 本機 JS/CSS 都接 ?v=ASSET_VER 防瀏覽器快取，每次發版改一處（下面 ASSET_VER 全找全換） -->
-    <link rel="stylesheet" href="css/style.css?v=20261103i">
+    <link rel="stylesheet" href="css/style.css?v=20261103t">
 
-    <!-- 第三方資源全部本地化（展演離線可用，不依賴 CDN）-->
+    <!-- 第三方資源同步本地化（展演離線可用）-->
 
     <!-- Tailwind CSS -->
     <script src="vendor/tailwind.js"></script>
@@ -59,22 +64,25 @@
     <!-- 問題（動態渲染） -->
     <div id="question-view" class="view-container">
         <div class="flex flex-col items-center justify-center min-h-screen p-8">
-            <div class="max-w-2xl mx-auto text-center w-full">
+            <div class="question-content max-w-2xl mx-auto text-center w-full">
                 <p id="question-progress" class="en font-normal mb-6">1 / 8</p>
                 <h2 id="question-text" class="font-medium mb-16" style="line-break: strict; word-break: keep-all; white-space: pre-line;"></h2>
                 <h4 id="question-text-en" class="en font-normal mb-12" style="display:none;"></h4>
                 <div id="question-options"></div>
-                <button id="confirm-question" class="confirm-btn">確定</button>
+                <div class="question-bottom">
+                    <p id="container-choice-quote" class="container-choice-quote" aria-live="polite"></p>
+                    <button id="confirm-question" class="confirm-btn">確定</button>
+                </div>
             </div>
             <!-- 右下角：雞湯王陪考（單選題：選項選到時閉眼；container-choice：旁邊顯示鍋子說明）-->
             <div id="question-mascot-wrap" style="position: fixed; bottom: 24px; right: 24px; display: none; align-items: center; gap: 16px; pointer-events: none;">
-                <p id="question-mascot-hint" style="margin: 0; max-width: 280px; color: #000; font-size: var(--fs-hint); text-align: right; opacity: 0; transition: opacity 0.3s ease;"></p>
+                <p id="question-mascot-hint" style="margin: 0; max-width: 280px; color: #000; font-size: var(--fs-6); text-align: right; opacity: 0; transition: opacity 0.3s ease;"></p>
                 <img id="question-mascot" src="Images/雞湯王.png" alt="" style="width: 160px; height: auto; flex-shrink: 0;">
             </div>
             <!-- 左下角：雞湯學徒（只在 container-choice 出現；點到學徒鍋子時自我介紹）-->
             <div id="question-mascot-wrap-left" style="position: fixed; bottom: 24px; left: 24px; display: none; align-items: center; gap: 16px; pointer-events: none;">
                 <img id="question-mascot-left" src="Images/雞湯學徒.png" alt="" style="width: 160px; height: auto; flex-shrink: 0;">
-                <p id="question-mascot-hint-left" style="margin: 0; max-width: 280px; color: #000; font-size: var(--fs-hint); text-align: left; opacity: 0; transition: opacity 0.3s ease;"></p>
+                <p id="question-mascot-hint-left" style="margin: 0; max-width: 280px; color: #000; font-size: var(--fs-6); text-align: left; opacity: 0; transition: opacity 0.3s ease;"></p>
             </div>
         </div>
     </div>
@@ -84,19 +92,21 @@
     <div id="chat-intro-view" class="view-container">
         <div class="flex flex-col items-center justify-center min-h-screen p-8">
             <div class="max-w-2xl mx-auto text-center w-full">
-                <p class="mb-2" style="opacity: 0.6; font-size: var(--fs-hint);">接下來</p>
-                <h2 class="font-medium text-black mb-10" style="text-wrap: balance;">請跟雞湯學徒對話</h2>
-                <p class="mb-12" style="opacity: 0.7; text-wrap: balance;">
-                    說說你最近的狀況，<br>
-                    學徒會根據你的故事，<br>
-                    熬一句專屬於你的雞湯。
-                </p>
+                <img id="chat-intro-mascot" src="Images/雞湯學徒.png" alt="雞湯學徒" class="mx-auto mb-8" style="width: 140px; height: auto; object-fit: contain;">
+                <h2 class="font-medium text-black mb-4" style="text-wrap: balance;">請跟雞湯學徒對話</h2>
+                <p class="mb-12" style="color: var(--gray-1); text-wrap: balance;">說說你最近的狀況，學徒會根據你的故事，熬一句專屬於你的雞湯。</p>
                 <button class="primary-btn" onclick="enterChatView()">確定</button>
             </div>
         </div>
     </div>
 
     <div id="chat-view" class="view-container">
+        <nav class="view-top-nav">
+            <button class="capsule-expand-btn" onclick="goBackToFork()" aria-label="取消對話">
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                <span class="capsule-label">取消對話</span>
+            </button>
+        </nav>
         <div class="h-screen flex flex-col w-full" style="padding-bottom: 110px;">
             <!-- 對話區：可滾動，但隱藏 scrollbar（保留滑鼠/觸控滑動行為）-->
             <div id="chat-messages" class="flex-1 overflow-y-auto overscroll-contain no-scrollbar" style="min-height: 0;">
@@ -112,16 +122,16 @@
                     <button onclick="retryChatInput()">重新開始這個對話</button>
                 </div>
                 <div id="chat-input-wrapper" class="w-full border border-black flex flex-col gap-3 p-4" style="background: transparent;">
-                    <p id="chat-retry-hint" class="mb-2 opacity-70" style="font-size: var(--fs-hint); display:none; text-wrap:balance;"></p>
+                    <p id="chat-retry-hint" class="mb-2" style="color: var(--gray-1); font-size: var(--fs-6); display:none; text-wrap:balance;"></p>
                     <textarea id="chat-input"
-                        class="w-full fs-body leading-relaxed resize-none"
+                        class="w-full fs-5 leading-relaxed resize-none"
                         style="background: transparent; border: none; outline: none; overflow: hidden; padding: 0;"
                         rows="1"
                         maxlength="400"
                         placeholder="說些什麼吧"></textarea>
                     <div class="flex justify-end">
                         <button id="chat-send-btn" onclick="submitChat()" aria-label="下一步" class="flex items-center justify-center" style="width: 36px; height: 36px; padding: 0; background: #000; border: none; cursor: pointer;">
-                            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8H14M14 8L8 2M14 8L8 14" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            <span class="material-symbols-outlined" style="color: #fff; font-size: 20px;" aria-hidden="true">arrow_forward</span>
                         </button>
                     </div>
                 </div>
@@ -133,13 +143,13 @@
     <div id="chat-loading-view" class="view-container">
         <div class="flex flex-col items-center justify-center min-h-screen p-8">
             <div class="max-w-2xl mx-auto text-center">
-                <h2 id="chat-loading-zh" class="font-medium mb-4"></h2>
-                <h4 id="chat-loading-en" class="en font-normal"></h4>
-                <div id="chat-retry-section" class="mt-12" style="display: none;">
-                    <p class="mb-4 opacity-50" style="font-size: var(--fs-hint);">雞湯熬太久了，再試一次？</p>
-                    <div class="flex gap-4 justify-center">
-                        <button onclick="retryLastChat()" class="primary-btn transition-colors" style="background-color: transparent; color: #000; border: 1px solid #000;" onmouseenter="this.style.backgroundColor='#000';this.style.color='#fff'" onmouseleave="this.style.backgroundColor='transparent';this.style.color='#000'">再試一次</button>
-                        <button onclick="goBackToChat()" class="primary-btn transition-colors" style="background-color: transparent; color: #000; border: 1px solid #000;" onmouseenter="this.style.backgroundColor='#000';this.style.color='#fff'" onmouseleave="this.style.backgroundColor='transparent';this.style.color='#000'">回到對話</button>
+                <h2 id="chat-loading-zh" class="font-medium mb-3"></h2>
+                <h4 id="chat-loading-en" class="en font-normal" style="display: none;"></h4>
+                <div id="chat-retry-section" style="display: none;">
+                    <p id="chat-retry-desc" class="mb-12" style="color: var(--gray-2); font-size: var(--fs-5); text-wrap: balance;">雞湯學徒剛剛分心了，可以再試一次，或先改喝雞湯王的鍋子。</p>
+                    <div class="flex flex-wrap gap-4 justify-center">
+                        <button onclick="switchToKingPotFromError()" class="primary-btn btn-solid" style="margin: 0;">改喝雞湯王的鍋子</button>
+                        <button onclick="retryLastChat()" class="primary-btn" style="margin: 0;">再試一次</button>
                     </div>
                 </div>
             </div>
@@ -150,25 +160,25 @@
     <div id="chat-result-view" class="view-container">
         <div class="relative min-h-screen flex flex-col items-center justify-center p-8">
             <!-- 左上角：導航 -->
-            <div id="chat-result-actions" class="absolute flex flex-col items-start gap-2" style="display: none; top: var(--page-pad); left: var(--page-pad);">
-                <button class="hover-underline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-body);" onclick="restart()">← 重新開始</button>
-                <button class="hover-underline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-body);" onclick="retryChatInput()">← 再來一次</button>
-                <button class="hover-underline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-body);" onclick="goBackToFork()">← 選擇鍋子</button>
+            <div id="chat-result-actions" class="absolute flex flex-col items-start gap-4" style="display: none; top: var(--page-pad); left: var(--page-pad);">
+                <button class="hover-underline icon-btn-inline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-5);" onclick="restart()"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>重新開始</button>
+                <button class="hover-underline icon-btn-inline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-5);" onclick="retryChatInput()"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>再來一次</button>
+                <button class="hover-underline icon-btn-inline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-5);" onclick="goBackToFork()"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>選擇鍋子</button>
             </div>
 
             <!-- 中央：雞湯文字 -->
             <div class="max-w-3xl mx-auto text-center w-full">
                 <h2 id="chat-translation-text" class="font-medium text-black mb-4" style="text-wrap: balance; line-break: strict;"></h2>
                 <h4 id="chat-en-text" class="en font-normal text-black mb-8" style="display: none; text-wrap: balance;"></h4>
-                <p id="chat-context" class="text-black mt-6 mb-8" style="display: none; text-wrap: balance; font-size: var(--fs-body); opacity: 0.7;"></p>
-                <p id="chat-result-hint" class="mt-12 mb-4 opacity-50" style="font-size: var(--fs-hint);">掃描裝置以解讀這句雞湯</p>
+                <p id="chat-context" class="mt-6 mb-8" style="display: none; text-wrap: balance; font-size: var(--fs-5); color: var(--gray-1);"></p>
+                <p id="chat-result-hint" class="mt-12 mb-4" style="font-size: var(--fs-6); color: var(--gray-3);">掃描裝置以解讀這句雞湯</p>
             </div>
 
             <!-- 右下角：客製化入口（先顯示按鈕 → 點擊展開成參數 panel，寬度一致） -->
             <div id="chat-customize-dock" class="absolute border border-black" style="display: none; background: transparent; overflow: hidden;">
                 <!-- 摺疊狀態：整塊當成按鈕 -->
                 <button id="chat-customize-btn" onclick="enterChatCustomize()"
-                    style="display: block; width: 100%; background: transparent; border: none; padding: 14px 16px; cursor: pointer; font-size: var(--fs-body); color: #000; font-family: var(--font-mix);">
+                    style="display: block; width: 100%; background: transparent; border: none; padding: 15px 16px 13px; line-height: 1.15; cursor: pointer; font-size: var(--fs-5); color: #000; font-family: var(--font-mix);">
                     開始客製化
                 </button>
                 <!-- 展開狀態：參數內容，初始藏起來 -->
@@ -176,23 +186,23 @@
                     <!-- 語氣 -->
                     <div class="flex flex-col gap-3">
                         <div class="flex justify-between">
-                            <span class="fs-hint">更說教</span>
-                            <span class="fs-hint">更雞湯</span>
+                            <span class="fs-6">更說教</span>
+                            <span class="fs-6">更雞湯</span>
                         </div>
                         <input id="param-tone" type="range" min="0" max="100" step="25" value="50" class="param-slider">
                     </div>
                     <!-- 長度 -->
                     <div class="flex flex-col gap-3">
                         <div class="flex justify-between">
-                            <span class="fs-hint">更短</span>
-                            <span class="fs-hint">更長</span>
+                            <span class="fs-6">更短</span>
+                            <span class="fs-6">更長</span>
                         </div>
                         <input id="param-length" type="range" min="0" max="100" step="25" value="25" class="param-slider">
                     </div>
                     <!-- 英文開關：已移除，英文固定顯示 -->
                     <input id="param-en-toggle" type="checkbox" checked style="display: none;">
                     <!-- 收藏 CTA（暫時隱藏） -->
-                    <button id="chat-save-btn" onclick="saveChatQuote()" style="background:#000; color:#fff; border:none; padding:10px 16px; cursor:pointer; font-size: var(--fs-hint); width:100%; display:none;">收藏</button>
+                    <button id="chat-save-btn" onclick="saveChatQuote()" style="background:#000; color:#fff; border:none; padding:12px 16px 10px; line-height:1.15; cursor:pointer; font-size: var(--fs-6); width:100%; display:none;">收藏</button>
                 </div>
             </div>
         </div>
@@ -203,7 +213,7 @@
         <div class="flex flex-col items-center justify-center min-h-screen p-8">
             <div class="max-w-2xl mx-auto text-center">
                 <h2 class="font-medium mb-6">雞湯快準備好了...</h2>
-                <p class="fs-body">將桌上的罐子放在紅色的裝置上，以獲取一句雞湯</p>
+                <p class="fs-5">將桌上的罐子放在紅色的裝置上，以獲取一句雞湯</p>
             </div>
         </div>
     </div>
@@ -225,14 +235,13 @@
             <div class="max-w-3xl mx-auto text-center w-full">
                 <p id="cooking-step-progress" class="en font-normal mb-6"></p>
                 <h2 id="cooking-step-title" class="font-medium text-black mb-4"></h2>
-                <!-- 提示文字 + 左邊小雞湯王 icon（intro 提示頁會把 icon 藏起來）-->
-                <div id="cooking-hint-wrap" class="mb-8" style="display: flex; align-items: center; justify-content: center; gap: 10px;">
-                    <img id="cooking-hint-icon" src="Images/雞湯王.png" alt="" style="width: 30px; height: auto; flex-shrink: 0; display: none;">
-                    <p id="cooking-hint" style="opacity: 0.6; font-size: var(--fs-hint); margin: 0;"></p>
+                <!-- 提示文字 -->
+                <div id="cooking-hint-wrap" class="mb-8" style="display: flex; align-items: center; justify-content: center;">
+                    <p id="cooking-hint" style="color: var(--gray-1); font-size: var(--fs-5); margin: 0;"></p>
                 </div>
 
                 <!-- 關鍵字（會短暫顯示、再轉成食材） -->
-                <p id="cooking-keyword" class="mb-4" style="min-height: 1.6em; font-size: var(--fs-body); opacity: 0;"></p>
+                <p id="cooking-keyword" class="mb-4" style="min-height: 1.6em; font-size: var(--fs-5); opacity: 0;"></p>
 
                 <!-- 鍋子 + 食材 drop-in 區（也用來放浮沫 / 蒸氣 overlay） -->
                 <div id="cooking-stage" class="mx-auto mb-6" style="position: relative; width: 260px; height: 260px;"></div>
@@ -255,10 +264,10 @@
     <div id="soup-result-view" class="view-container">
         <div class="flex flex-col items-center justify-center min-h-screen p-8">
             <div class="max-w-3xl mx-auto text-center w-full">
-                <p id="soup-top-label" class="mb-2" style="opacity: 0.6; font-size: var(--fs-hint);">你得到了一鍋</p>
+                <p id="soup-top-label" class="mb-2" style="color: var(--gray-2); font-size: var(--fs-5);">你得到了一鍋</p>
                 <h2 id="soup-name" class="font-medium text-black mb-8" style="text-wrap: balance;"></h2>
                 <img id="soup-image" src="Images/煮好的雞湯.png" alt="" class="mx-auto mb-10" style="width: 300px; height: 300px; object-fit: contain;">
-                <p id="soup-desc" class="font-normal text-black mb-8" style="text-wrap: balance; font-size: var(--fs-body);"></p>
+                <p id="soup-desc" class="font-normal text-black mb-8" style="text-wrap: balance; font-size: var(--fs-5);"></p>
 
                 <!-- 掃描 hold 5 秒進度條（僅在 scan 模式、hold 中時顯示）-->
                 <div id="scan-reveal-hold" class="reveal-hold-bar mb-8" style="display:none;">
@@ -270,61 +279,76 @@
         </div>
     </div>
 
-    <!-- 原句揭曉頁面 -->
+    <!-- 原句揭曉頁面（按鈕模式點「查看脈絡」直接在同頁 relayout 展開脈絡） -->
     <div id="quote-reveal-view" class="view-container">
-        <div class="flex flex-col items-center justify-center min-h-screen p-8">
-            <div class="max-w-3xl mx-auto text-center w-full">
-                <p id="reveal-number" class="en font-normal mb-4" style="font-size: var(--fs-subtitle);"></p>
-                <h2 id="reveal-zh" class="font-medium text-black mb-6" style="text-wrap: balance; line-break: strict;"></h2>
+        <!-- 線上模式頂部角落導航（左上：重新開始；右上：雞湯學徒 · 查看專案） -->
+        <div id="reveal-top-nav" class="reveal-top-nav">
+            <button class="capsule-expand-btn" onclick="restart()" aria-label="重新開始">
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                <span class="capsule-label">重新開始</span>
+            </button>
+            <div class="reveal-top-right">
+                <button class="hover-underline" onclick="goToChatFromReveal()">雞湯學徒</button>
+                <button class="hover-underline" onclick="goToWebsite()">查看專案</button>
+            </div>
+        </div>
 
-                <h4 id="reveal-en" class="en font-normal text-black mb-8" style="text-wrap: balance;"></h4>
+        <div class="reveal-layout">
+            <div id="reveal-scroll" class="reveal-scroll">
+                <div class="reveal-inner">
+                    <!-- 展開脈絡時才出現的圓形返回按鈕 -->
+                    <button id="reveal-context-back" onclick="closeBookContext()" class="circle-icon-btn" aria-label="返回雞湯" title="返回雞湯">
+                        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                    </button>
 
-                <!-- 雞湯王 + 翻書提示（縮小、置中、mascot 在左、文字在右、單行不換行）-->
-                <!-- 文字區兩行：上面累計人數（localStorage 算的），下面翻書提示 -->
-                <div id="reveal-mascot-hint" class="flex items-center justify-center gap-8 mb-12" style="display: none;">
-                    <img src="Images/雞湯王.png" alt="" style="width: 80px; height: auto;">
-                    <div style="text-align: left;">
-                        <p id="reveal-quote-count" style="background: transparent; color: #000; font-size: var(--fs-body); margin: 0 0 2px 0; white-space: nowrap;"></p>
-                        <p style="background: transparent; color: #000; font-size: var(--fs-body); margin: 0; white-space: nowrap;">翻閱書本查看這句話的脈絡</p>
+                    <div id="reveal-header" class="reveal-header">
+                        <p id="reveal-number" class="en font-normal" style="font-size: var(--fs-4);"></p>
+                        <h2 id="reveal-zh" class="font-medium text-black" style="text-wrap: balance; line-break: strict;"></h2>
+                        <h4 id="reveal-en" class="en font-normal text-black" style="text-wrap: balance;"></h4>
                     </div>
-                </div>
 
-                <div id="reveal-buttons" class="flex flex-row flex-wrap items-center justify-center gap-4">
-                    <button class="primary-btn" onclick="restart()">重新開始</button>
-                    <button class="primary-btn" onclick="goToChatFromReveal()">雞湯學徒</button>
-                    <button class="primary-btn btn-solid" onclick="goToWebsite()">查看專案</button>
-                </div>
-
-                <!-- 按鈕模式（沒有實體書）：這句雞湯的動作放大按鈕，跳去別處的縮成一行小字 -->
-                <div id="reveal-buttons-web" class="flex-col items-center gap-8">
-                    <div class="flex flex-row flex-wrap items-center justify-center gap-4">
-                        <button class="primary-btn btn-solid" onclick="showBookContext()">查看脈絡</button>
-                        <button class="primary-btn" onclick="saveQuoteCard()">儲存雞湯</button>
+                    <!-- 雞湯王 + 翻書提示（縮小、置中、mascot 在左、文字在右、單行不換行）-->
+                    <!-- 文字區兩行：上面累計人數（localStorage 算的），下面翻書提示 -->
+                    <div id="reveal-mascot-hint" class="flex items-center justify-center gap-8 mb-12" style="display: none;">
+                        <img src="Images/雞湯王.png" alt="" style="width: 80px; height: auto;">
+                        <div style="text-align: left;">
+                            <p id="reveal-quote-count" style="background: transparent; color: #000; font-size: var(--fs-5); margin: 0 0 2px 0; white-space: nowrap;"></p>
+                            <p style="background: transparent; color: #000; font-size: var(--fs-5); margin: 0; white-space: nowrap;">翻閱書本查看這句話的脈絡</p>
+                        </div>
                     </div>
-                    <div id="reveal-links" class="flex items-center justify-center gap-3">
-                        <button class="hover-underline" onclick="restart()">重新開始</button>
-                        <span>·</span>
-                        <button class="hover-underline" onclick="goToChatFromReveal()">雞湯學徒</button>
-                        <span>·</span>
-                        <button class="hover-underline" onclick="goToWebsite()">查看專案</button>
+
+                    <div id="reveal-buttons" class="flex flex-row flex-wrap items-center justify-center gap-4">
+                        <button class="primary-btn" onclick="restart()">重新開始</button>
+                        <button class="primary-btn" onclick="goToChatFromReveal()">雞湯學徒</button>
+                        <button class="primary-btn btn-solid" onclick="goToWebsite()">查看專案</button>
+                    </div>
+
+                    <!-- 按鈕模式（沒有實體書）：中央只留跟這句雞湯相關的兩個主動作 -->
+                    <div id="reveal-buttons-web" class="flex-row flex-wrap items-center justify-center gap-4">
+                        <button class="primary-btn btn-solid icon-btn-inline" onclick="showBookContext()">
+                            <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>查看脈絡
+                        </button>
+                        <button class="primary-btn icon-btn-inline" onclick="saveQuoteCard()">
+                            <span class="material-symbols-outlined" aria-hidden="true">download</span>儲存雞湯
+                        </button>
+                    </div>
+
+                    <!-- 展開脈絡後的書本內文（同頁 relayout） -->
+                    <div id="reveal-book-section" class="reveal-book-section">
+                        <div id="reveal-book-divider" class="reveal-book-divider"></div>
+                        <div id="reveal-book-body" class="flex flex-col gap-4 leading-relaxed pt-8"></div>
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
 
-    <!-- 書本脈絡（按鈕模式：揭曉頁點「查看脈絡」進來，內容來自 data/book.json）-->
-    <div id="book-context-view" class="view-container">
-        <div id="book-scroll" class="h-full overflow-y-auto">
-            <div class="max-w-2xl mx-auto flex flex-col gap-8" style="padding: var(--page-pad);">
-                <button onclick="showView('quote-reveal-view')" class="hover-underline w-fit fs-body" style="background:none;border:none;cursor:pointer;color:#000;padding:0;">← 返回</button>
-                <div>
-                    <p id="book-number" class="en mb-2" style="font-size: var(--fs-subtitle);"></p>
-                    <h4 id="book-quote" class="font-medium" style="text-wrap: balance;"></h4>
-                    <p id="book-en" class="en mt-2" style="font-size: var(--fs-body); opacity: 0.7; text-wrap: balance;"></p>
+            <!-- 展開脈絡後固定在畫面底部的儲存按鈕（左）與 Logo（右） -->
+            <div id="reveal-context-footer" class="book-footer">
+                <div class="book-footer-inner max-w-2xl mx-auto w-full">
+                    <button class="primary-btn btn-solid icon-btn-inline" onclick="saveQuoteCard()">
+                        <span class="material-symbols-outlined" aria-hidden="true">download</span>儲存雞湯
+                    </button>
+                    <img src="Logo/雞湯Logo.png" alt="The King of Chicken Soup" class="book-footer-logo">
                 </div>
-                <div id="book-body" class="flex flex-col gap-4 leading-relaxed border-t-2 border-black pt-8"></div>
-                <button class="primary-btn btn-solid self-center" onclick="saveQuoteCard()">儲存雞湯</button>
             </div>
         </div>
     </div>
@@ -334,25 +358,30 @@
         <div class="flex w-full h-screen">
             <!-- 左半邊：導航區塊 -->
             <div id="info-left-panel" class="w-1/2 h-full flex flex-col justify-start p-8 gap-12">
-                <!-- 返回按鈕（在自然流中，跟 About 同一個左邊界）-->
-                <button onclick="restart()" class="en hover-underline w-fit fs-body font-normal" style="background:none;border:none;cursor:pointer;color:#000;padding:0;">← Start over</button>
+                <!-- 頂部導航：返回原本雞湯（若無來源頁則回首頁） -->
+                <button id="info-back-btn" onclick="goBackFromWebsite()" class="circle-icon-btn" aria-label="返回雞湯" title="返回雞湯">
+                    <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                </button>
 
                 <!-- 選單按鈕 -->
-                <div class="flex flex-col gap-2" id="info-nav">
-                    <button onclick="switchInfoTab('about')" id="tab-btn-about" class="en info-nav-btn text-left font-normal">About</button>
-                    <button onclick="switchInfoTab('research')" id="tab-btn-research" class="en info-nav-btn text-left font-normal">Research</button>
+                <div class="flex flex-col gap-4" id="info-nav">
+                    <button onclick="switchInfoTab('about')" id="tab-btn-about" class="info-nav-btn text-left font-normal" data-info-i18n="nav_about">關於</button>
+                    <button onclick="switchInfoTab('research')" id="tab-btn-research" class="info-nav-btn text-left font-normal" data-info-i18n="nav_research">研究</button>
 
                     <!-- Research anchor 連結（點 Research 才展開） -->
-                    <div id="research-anchors" class="hidden flex flex-col gap-1 mt-2 ml-4">
-                        <a href="#" onclick="scrollToResearchPart(event, 'research-part1')" class="en research-anchor-btn">Part 1</a>
-                        <a href="#" onclick="scrollToResearchPart(event, 'research-part2')" class="en research-anchor-btn">Part 2</a>
-                        <a href="#" onclick="scrollToResearchPart(event, 'research-part3')" class="en research-anchor-btn">Part 3</a>
-                        <a href="#" onclick="scrollToResearchPart(event, 'research-part4')" class="en research-anchor-btn">Part 4</a>
+                    <div id="research-anchors" class="hidden flex flex-col gap-3 mt-3 ml-4">
+                        <a href="#" onclick="scrollToResearchPart(event, 'research-part1')" class="research-anchor-btn" data-info-i18n="part1_label">一</a>
+                        <a href="#" onclick="scrollToResearchPart(event, 'research-part2')" class="research-anchor-btn" data-info-i18n="part2_label">二</a>
+                        <a href="#" onclick="scrollToResearchPart(event, 'research-part3')" class="research-anchor-btn" data-info-i18n="part3_label">三</a>
+                        <a href="#" onclick="scrollToResearchPart(event, 'research-part4')" class="research-anchor-btn" data-info-i18n="part4_label">四</a>
                     </div>
                 </div>
 
-                <!-- 專案 Logo (左下角) -->
-                <div class="absolute bottom-8 left-8">
+                <!-- 左下角：語言切換（Logo 上方）+ 專案 Logo -->
+                <div id="info-bottom-brand" class="absolute bottom-8 left-8 flex flex-col items-start gap-4">
+                    <button type="button" id="info-lang-btn" class="info-lang-btn" onclick="toggleInfoLang()" aria-label="切換語言 / Switch language">
+                        <span data-lang-opt="zh" class="active">中</span><span class="info-lang-sep">/</span><span data-lang-opt="en" class="en">EN</span>
+                    </button>
                     <img src="Logo/雞湯Logo.png" alt="Logo" class="w-24">
                 </div>
             </div>
@@ -362,19 +391,19 @@
 
             <!-- Quote slide panel（50vw，從右滑入） -->
             <div id="quote-slide-panel" class="quote-slide-panel">
-                <button onclick="closeQuotePanel()" class="en hover-underline absolute top-8 right-8 fs-body font-normal" style="background:none;border:none;cursor:pointer;color:#000;">✕ Close</button>
+                <button onclick="closeQuotePanel()" class="hover-underline icon-btn-inline absolute top-8 right-8 fs-5 font-normal" style="background:none;border:none;cursor:pointer;color:#000;"><span class="material-symbols-outlined" aria-hidden="true">close</span><span data-info-i18n="panel_close">關閉</span></button>
                 <div id="quote-panel-content" class="flex flex-col justify-center h-full px-12">
                     <!-- NFC 等待狀態 -->
                     <div id="quote-panel-nfc">
-                        <p class="font-medium fs-body mb-4">掃描對應編號的罐子</p>
-                        <p class="opacity-40" id="quote-panel-nfc-number"></p>
+                        <p class="font-medium fs-5 mb-4" data-info-i18n="nfc_scan_prompt">掃描對應編號的罐子</p>
+                        <p id="quote-panel-nfc-number" style="color: var(--gray-4);"></p>
                     </div>
                     <!-- 雞湯文（掃完才顯示） -->
                     <div id="quote-panel-reveal" class="hidden">
-                        <p id="quote-panel-number" class="en font-normal mb-4" style="font-size: var(--fs-subtitle);"></p>
-                        <p id="quote-panel-zh" class="font-medium mb-3" style="font-size: var(--fs-title);"></p>
-                        <p id="quote-panel-en" class="en font-normal" style="font-size: var(--fs-title);"></p>
-                        <p id="quote-panel-hint" class="mt-8 opacity-50" style="font-size: var(--fs-hint);">請掃描對應編號的瓶子以查看原句</p>
+                        <p id="quote-panel-number" class="en font-normal mb-4" style="font-size: var(--fs-4);"></p>
+                        <p id="quote-panel-zh" class="font-medium mb-3" style="font-size: var(--fs-3);"></p>
+                        <p id="quote-panel-en" class="en font-normal" style="font-size: var(--fs-3);"></p>
+                        <p id="quote-panel-hint" class="mt-8" style="font-size: var(--fs-6); color: var(--gray-3);">請掃描對應編號的瓶子以查看原句</p>
                         <!-- 掃描 hold 5 秒進度條（hold 中才顯示）-->
                         <div id="quote-panel-reveal-hold" class="reveal-hold-bar mt-4" style="display:none;">
                             <div class="reveal-hold-fill"></div>
@@ -403,11 +432,11 @@
                         <!-- 社群連結 -->
                         <div class="flex flex-col gap-2">
                             <h5 class="en font-medium mb-1">Social links</h5>
-                            <button type="button" onclick="showQRCode('https://www.instagram.com/thekingofchickensoup/', 'Instagram')" class="en hover-underline w-fit social-link-btn" style="background:none;border:none;padding:0 0 0 4px;color:#000;cursor:pointer;font-size:inherit;display:inline-flex;align-items:center;gap:8px;">
+                            <button type="button" onclick="showQRCode('https://www.instagram.com/thekingofchickensoup/', 'Instagram')" class="en w-fit social-link-btn" style="background:none;border:none;padding:0 0 0 4px;color:#000;cursor:pointer;font-size:inherit;display:inline-flex;align-items:center;gap:8px;">
                                 <svg width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"/></svg>
                                 <span>Instagram</span>
                             </button>
-                            <button type="button" onclick="showQRCode('https://www.threads.com/@thekingofchickensoup', 'Threads')" class="en hover-underline w-fit social-link-btn" style="background:none;border:none;padding:0 0 0 4px;color:#000;cursor:pointer;font-size:inherit;display:inline-flex;align-items:center;gap:8px;">
+                            <button type="button" onclick="showQRCode('https://www.threads.com/@thekingofchickensoup', 'Threads')" class="en w-fit social-link-btn" style="background:none;border:none;padding:0 0 0 4px;color:#000;cursor:pointer;font-size:inherit;display:inline-flex;align-items:center;gap:8px;">
                                 <svg width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.186 24h-.007c-3.581-.024-6.334-1.205-8.184-3.509C2.35 18.44 1.5 15.586 1.472 12.01v-.017c.03-3.579.879-6.43 2.525-8.482C5.845 1.205 8.6.024 12.18 0h.014c2.746.02 5.043.725 6.826 2.098 1.677 1.29 2.858 3.13 3.509 5.467l-2.04.569c-1.104-3.96-3.898-5.984-8.304-6.015-2.91.022-5.11.936-6.54 2.717C4.307 6.504 3.616 8.914 3.589 12c.027 3.086.718 5.496 2.057 7.164 1.43 1.783 3.631 2.698 6.54 2.717 2.623-.02 4.358-.631 5.8-2.045 1.647-1.613 1.618-3.593 1.09-4.798-.31-.71-.873-1.3-1.634-1.75-.192 1.352-.622 2.446-1.284 3.272-.886 1.102-2.14 1.704-3.73 1.79-1.202.065-2.361-.218-3.259-.801-1.063-.689-1.685-1.74-1.752-2.964-.065-1.19.408-2.285 1.33-3.082.88-.76 2.119-1.207 3.583-1.291a13.853 13.853 0 0 1 3.02.142c-.126-.742-.375-1.332-.75-1.757-.513-.586-1.308-.883-2.359-.89h-.029c-.844 0-1.992.232-2.721 1.32L7.734 7.847c.98-1.454 2.568-2.256 4.478-2.256h.044c3.194.02 5.097 1.975 5.287 5.388.108.046.216.094.321.142 1.49.7 2.58 1.761 3.154 3.07.797 1.82.871 4.79-1.548 7.158-1.85 1.81-4.094 2.628-7.277 2.65Zm1.003-11.69c-.242 0-.487.007-.739.021-1.836.103-2.98.946-2.916 2.143.067 1.256 1.452 1.839 2.784 1.767 1.224-.065 2.818-.543 3.086-3.71a10.5 10.5 0 0 0-2.215-.221z"/></svg>
                                 <span>Threads</span>
                             </button>
@@ -418,214 +447,214 @@
                 <!-- Research 面板 -->
                 <div id="info-pane-research" class="info-pane hidden w-full pr-8 pb-24">
                     <div class="flex flex-col gap-24">
-                        <h4 class="pt-24" style="max-width: 70%; font-weight: normal;">雞湯的目的不在於「解決問題」，而在於產生共鳴，所以對於不同的人群有不同的意義和感受。</h4>
+                        <h4 class="pt-24" style="max-width: 70%; font-weight: normal;" data-info-i18n="intro">雞湯的目的不在於「解決問題」，而在於產生共鳴，所以對於不同的人群有不同的意義和感受。</h4>
                         <section id="research-part1" class="flex flex-col gap-8" data-scroll-anim style="max-width: 70%;">
-                            <div class="en">Part 1</div>
+                            <div data-info-i18n="part1_label">一</div>
                             <div id="research-content-1" class="leading-relaxed flex flex-col gap-6">
                                 <div class="flex flex-col">
-                                    <h4 style="font-weight: normal;">什麼是雞湯文</h4>
-                                    <h4 class="en" style="font-weight: normal;">The Chicken Soup Quote</h4>
+                                    <h4 style="font-weight: normal;" data-zh-only>什麼是雞湯文</h4>
+                                    <h4 class="en" style="font-weight: normal;" data-en-only>The Chicken Soup Quote</h4>
                                 </div>
                                 <div class="flex flex-col gap-4">
-                                    <p>心靈雞湯（Chicken Soup for the Soul）名稱最早來自美國，是一個系列書籍名稱。該系列透過簡短、感人、小故事集合，談人生體悟、情感療癒等主題。</p>
-                                    <p>這樣的書在中文市場被翻譯、改編、流傳，「心靈雞湯」逐漸被當作一種文體／語境中的通稱，用來指那些溫暖勵志、哲理語錄、小故事療癒文等。</p>
-                                    <p>在中文語境裡，「心靈雞湯」這個詞後來被泛化，不僅指書籍，也指網路貼文、社群文字、格言警句、療癒語錄等，變成一種流行文化現象。</p>
+                                    <p data-info-i18n="p1_p1">心靈雞湯（Chicken Soup for the Soul）名稱最早來自美國，是一個系列書籍名稱。該系列透過簡短、感人、小故事集合，談人生體悟、情感療癒等主題。</p>
+                                    <p data-info-i18n="p1_p2">這樣的書在中文市場被翻譯、改編、流傳，「心靈雞湯」逐漸被當作一種文體／語境中的通稱，用來指那些溫暖勵志、哲理語錄、小故事療癒文等。</p>
+                                    <p data-info-i18n="p1_p3">在中文語境裡，「心靈雞湯」這個詞後來被泛化，不僅指書籍，也指網路貼文、社群文字、格言警句、療癒語錄等，變成一種流行文化現象。</p>
                                 </div>
-                                <h4 class="mt-8" style="font-weight: normal;">定義雞湯文</h4>
+                                <h4 class="mt-8" style="font-weight: normal;" data-info-i18n="p1_def_title">定義雞湯文</h4>
                                 <div class="flex flex-col">
                                     <div class="accordion-item">
                                         <button class="accordion-btn w-full text-left py-3 flex justify-between items-center" onclick="toggleAccordion(this)">
-                                            <span>勵志 / 鼓舞意味</span>
-                                            <span class="accordion-icon en">+</span>
+                                            <span data-info-i18n="p1_a1_t">勵志 / 鼓舞意味</span>
+                                            <span class="accordion-icon material-symbols-outlined" aria-hidden="true">add</span>
                                         </button>
                                         <div class="accordion-content pb-4" style="display:none; overflow:hidden;">
-                                            <p>文本中常有激勵、鼓舞、希望、正向的調子</p>
+                                            <p data-info-i18n="p1_a1_d">文本中常有激勵、鼓舞、希望、正向的調子</p>
                                         </div>
                                     </div>
-                                    <div class="accordion-item border-t-2 border-black">
+                                    <div class="accordion-item border-t border-black">
                                         <button class="accordion-btn w-full text-left py-3 flex justify-between items-center" onclick="toggleAccordion(this)">
-                                            <span>情感訴求強</span>
-                                            <span class="accordion-icon en">+</span>
+                                            <span data-info-i18n="p1_a2_t">情感訴求強</span>
+                                            <span class="accordion-icon material-symbols-outlined" aria-hidden="true">add</span>
                                         </button>
                                         <div class="accordion-content pb-4" style="display:none; overflow:hidden;">
-                                            <p>較少論理性分析，而訴諸共鳴、情緒、感受</p>
+                                            <p data-info-i18n="p1_a2_d">較少論理性分析，而訴諸共鳴、情緒、感受</p>
                                         </div>
                                     </div>
-                                    <div class="accordion-item border-t-2 border-black">
+                                    <div class="accordion-item border-t border-black">
                                         <button class="accordion-btn w-full text-left py-3 flex justify-between items-center" onclick="toggleAccordion(this)">
-                                            <span>簡短、精練</span>
-                                            <span class="accordion-icon en">+</span>
+                                            <span data-info-i18n="p1_a3_t">簡短、精練</span>
+                                            <span class="accordion-icon material-symbols-outlined" aria-hidden="true">add</span>
                                         </button>
                                         <div class="accordion-content pb-4" style="display:none; overflow:hidden;">
-                                            <p>通常為短句、警句、或短篇小故事、斷句明確</p>
+                                            <p data-info-i18n="p1_a3_d">通常為短句、警句、或短篇小故事、斷句明確</p>
                                         </div>
                                     </div>
-                                    <div class="accordion-item border-t-2 border-black">
+                                    <div class="accordion-item border-t border-black">
                                         <button class="accordion-btn w-full text-left py-3 flex justify-between items-center" onclick="toggleAccordion(this)">
-                                            <span>期望變好 / 光明未來</span>
-                                            <span class="accordion-icon en">+</span>
+                                            <span data-info-i18n="p1_a4_t">期望變好 / 光明未來</span>
+                                            <span class="accordion-icon material-symbols-outlined" aria-hidden="true">add</span>
                                         </button>
                                         <div class="accordion-content pb-4" style="display:none; overflow:hidden;">
-                                            <p>傾向給出「你可以」「要堅持」「總會有光」這類語句</p>
+                                            <p data-info-i18n="p1_a4_d">傾向給出「你可以」「要堅持」「總會有光」這類語句</p>
                                         </div>
                                     </div>
-                                    <div class="accordion-item border-t-2 border-black">
+                                    <div class="accordion-item border-t border-black">
                                         <button class="accordion-btn w-full text-left py-3 flex justify-between items-center" onclick="toggleAccordion(this)">
-                                            <span>模糊的因果 / 方法缺乏</span>
-                                            <span class="accordion-icon en">+</span>
+                                            <span data-info-i18n="p1_a5_t">模糊的因果 / 方法缺乏</span>
+                                            <span class="accordion-icon material-symbols-outlined" aria-hidden="true">add</span>
                                         </button>
                                         <div class="accordion-content pb-4" style="display:none; overflow:hidden;">
-                                            <p>有時鼓勵多於實際策略，缺少可操作內容</p>
+                                            <p data-info-i18n="p1_a5_d">有時鼓勵多於實際策略，缺少可操作內容</p>
                                         </div>
                                     </div>
-                                    <div class="accordion-item border-t-2 border-black border-b-2">
+                                    <div class="accordion-item border-t border-black border-b">
                                         <button class="accordion-btn w-full text-left py-3 flex justify-between items-center" onclick="toggleAccordion(this)">
-                                            <span>語境脫離現實或極端化</span>
-                                            <span class="accordion-icon en">+</span>
+                                            <span data-info-i18n="p1_a6_t">語境脫離現實或極端化</span>
+                                            <span class="accordion-icon material-symbols-outlined" aria-hidden="true">add</span>
                                         </button>
                                         <div class="accordion-content pb-4" style="display:none; overflow:hidden;">
-                                            <p>有些語句過度簡化、理想化現實，忽略複雜性</p>
+                                            <p data-info-i18n="p1_a6_d">有些語句過度簡化、理想化現實，忽略複雜性</p>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </section>
                         <section id="research-part2" class="flex flex-col gap-4" data-scroll-anim style="max-width: 70%;">
-                            <div class="en">Part 2</div>
+                            <div data-info-i18n="part2_label">二</div>
                             <div id="research-content-2" class="leading-relaxed flex flex-col gap-6">
                                 <div class="flex flex-col">
-                                    <h4 style="font-weight: normal;">為什麼大家討厭 / 排斥雞湯文？</h4>
-                                    <h4 class="en" style="font-weight: normal;">Why do we Dislike?</h4>
+                                    <h4 style="font-weight: normal;" data-zh-only>為什麼大家討厭 / 排斥雞湯文？</h4>
+                                    <h4 class="en" style="font-weight: normal;" data-en-only>Why do we Dislike?</h4>
                                 </div>
                                 <div class="flex flex-col gap-8">
                                     <!-- Row 1 -->
-                                    <div class="flex gap-8 border-t-2 border-black pt-6">
+                                    <div class="flex gap-8 border-t border-black pt-6">
                                         <div style="width: 35%;">
-                                            <p>過度泛濫與機械化，使人麻木</p>
+                                            <p data-info-i18n="p2_r1_t">過度泛濫與機械化，使人麻木</p>
                                         </div>
                                         <div class="flex flex-col gap-4" style="width: 65%;">
-                                            <p>社交媒體時代，各種勵志語錄、雞湯文大量湧現，變成一種「社交媒體式」的快消文字。雞湯文被過度消費、反覆轉貼、套路化，很多人開始對其失去信服感。</p>
-                                            <p>雞湯文被用「修辭代替說理」，以情緒包裝理論，<strong>缺乏邏輯與實質批判</strong>。這讓一些讀者感到「只是好聽的話」而非可以落地的思考。</p>
-                                            <p>被稱為「毒雞湯」的文章常以渲染絕望或焦慮吸引眼球，製造情緒刺激。</p>
+                                            <p data-info-i18n="p2_r1_p1">社交媒體時代，各種勵志語錄、雞湯文大量湧現，變成一種「社交媒體式」的快消文字。雞湯文被過度消費、反覆轉貼、套路化，很多人開始對其失去信服感。</p>
+                                            <p data-info-i18n-html="p2_r1_p2">雞湯文被用「修辭代替說理」，以情緒包裝理論，<strong>缺乏邏輯與實質批判</strong>。這讓一些讀者感到「只是好聽的話」而非可以落地的思考。</p>
+                                            <p data-info-i18n="p2_r1_p3">被稱為「毒雞湯」的文章常以渲染絕望或焦慮吸引眼球，製造情緒刺激。</p>
                                         </div>
                                     </div>
                                     <!-- Row 2 -->
-                                    <div class="flex gap-8 border-t-2 border-black pt-6">
+                                    <div class="flex gap-8 border-t border-black pt-6">
                                         <div style="width: 35%;">
-                                            <p>落差與幻滅感</p>
+                                            <p data-info-i18n="p2_r2_t">落差與幻滅感</p>
                                         </div>
                                         <div class="flex flex-col gap-4" style="width: 65%;">
-                                            <p>有些人在閱讀雞湯文時曾得到<strong>短暫鼓舞</strong>，但面對現實的壓力、挫折、制度限制時，回過頭去發現「雞湯」沒辦法改變大環境，也無法提供真正的支援。</p>
-                                            <p>雞湯文靠「激勵」維持，希望讀者藉此感受能量，然而若缺乏方法與持續支援，容易讓人感覺空洞。</p>
+                                            <p data-info-i18n-html="p2_r2_p1">有些人在閱讀雞湯文時曾得到<strong>短暫鼓舞</strong>，但面對現實的壓力、挫折、制度限制時，回過頭去發現「雞湯」沒辦法改變大環境，也無法提供真正的支援。</p>
+                                            <p data-info-i18n="p2_r2_p2">雞湯文靠「激勵」維持，希望讀者藉此感受能量，然而若缺乏方法與持續支援，容易讓人感覺空洞。</p>
                                         </div>
                                     </div>
                                     <!-- Row 3 -->
-                                    <div class="flex gap-8 border-t-2 border-black pt-6">
+                                    <div class="flex gap-8 border-t border-black pt-6">
                                         <div style="width: 35%;">
-                                            <p>倫理與責任問題</p>
+                                            <p data-info-i18n="p2_r3_t">倫理與責任問題</p>
                                         </div>
                                         <div class="flex flex-col gap-4" style="width: 65%;">
-                                            <p>某些雞湯文鼓勵「只要努力就能成功」或「所有苦難都是必經過程」等論調，就可能忽視結構性的不平等、個體能力差異、外部阻礙與社會制度因素。這類文句容易被批評為「對弱勢者不公平的話語」或「責怪式勵志」。</p>
-                                            <p>有些溫暖語句背後隱含操控或壓迫語氣（例如「你若不努力就是懶惰」之類的語言），使讀者感到被施壓或內耗。若人在脆弱時過度信任這些語句，可能對自我造成傷害。</p>
+                                            <p data-info-i18n="p2_r3_p1">某些雞湯文鼓勵「只要努力就能成功」或「所有苦難都是必經過程」等論調，就可能忽視結構性的不平等、個體能力差異、外部阻礙與社會制度因素。這類文句容易被批評為「對弱勢者不公平的話語」或「責怪式勵志」。</p>
+                                            <p data-info-i18n="p2_r3_p2">有些溫暖語句背後隱含操控或壓迫語氣（例如「你若不努力就是懶惰」之類的語言），使讀者感到被施壓或內耗。若人在脆弱時過度信任這些語句，可能對自我造成傷害。</p>
                                         </div>
                                     </div>
                                     <!-- Row 4 -->
-                                    <div class="flex gap-8 border-t-2 border-black pt-6">
+                                    <div class="flex gap-8 border-t border-black pt-6">
                                         <div style="width: 35%;">
-                                            <p>文化語境變遷</p>
+                                            <p data-info-i18n="p2_r4_t">文化語境變遷</p>
                                         </div>
                                         <div class="flex flex-col gap-4" style="width: 65%;">
-                                            <p>在資訊過載、思想多元、批判意識抬頭的時代，簡單化的勵志語句可能被視為膚淺、矯情或虛假。人們期待更多真實、複雜、帶有脈絡與思考的內容。</p>
-                                            <p>雞湯文被視為「慰藉型消費文化」的一部分，即以消費方式獲取短暫慰藉，而非真正的自治與思考。</p>
+                                            <p data-info-i18n="p2_r4_p1">在資訊過載、思想多元、批判意識抬頭的時代，簡單化的勵志語句可能被視為膚淺、矯情或虛假。人們期待更多真實、複雜、帶有脈絡與思考的內容。</p>
+                                            <p data-info-i18n="p2_r4_p2">雞湯文被視為「慰藉型消費文化」的一部分，即以消費方式獲取短暫慰藉，而非真正的自治與思考。</p>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </section>
                         <section id="research-part3" class="flex flex-col gap-8" data-scroll-anim style="max-width: 70%;">
-                            <div class="en">Part 3</div>
+                            <div data-info-i18n="part3_label">三</div>
                             <div id="research-content-3" class="leading-relaxed flex flex-col gap-6">
                                 <div class="flex flex-col">
-                                    <h4 style="font-weight: normal;">心靈雞湯的需求</h4>
-                                    <h4 class="en" style="font-weight: normal;">The needs</h4>
+                                    <h4 style="font-weight: normal;" data-zh-only>心靈雞湯的需求</h4>
+                                    <h4 class="en" style="font-weight: normal;" data-en-only>The needs</h4>
                                 </div>
                                 <div class="flex flex-col gap-8">
                                     <!-- Row 1 -->
-                                    <div class="flex gap-8 border-t-2 border-black pt-6">
+                                    <div class="flex gap-8 border-t border-black pt-6">
                                         <div style="width: 35%;">
-                                            <p>情緒壓力與焦慮常態化</p>
+                                            <p data-info-i18n="p3_r1_t">情緒壓力與焦慮常態化</p>
                                         </div>
                                         <div class="flex flex-col gap-4" style="width: 65%;">
-                                            <p>現代生活節奏快、競爭激烈、社會變動大，使得焦慮、孤獨、挫敗感等情緒非常普遍。</p>
-                                            <p>人們在面臨困難、挫折時，渴望被理解、被安慰、被鼓舞。</p>
+                                            <p data-info-i18n="p3_r1_p1">現代生活節奏快、競爭激烈、社會變動大，使得焦慮、孤獨、挫敗感等情緒非常普遍。</p>
+                                            <p data-info-i18n="p3_r1_p2">人們在面臨困難、挫折時，渴望被理解、被安慰、被鼓舞。</p>
                                         </div>
                                     </div>
                                     <!-- Row 2 -->
-                                    <div class="flex gap-8 border-t-2 border-black pt-6">
+                                    <div class="flex gap-8 border-t border-black pt-6">
                                         <div style="width: 35%;">
-                                            <p>社群媒體與資訊過載</p>
+                                            <p data-info-i18n="p3_r2_t">社群媒體與資訊過載</p>
                                         </div>
                                         <div class="flex flex-col gap-4" style="width: 65%;">
-                                            <p>在社群平台中，人們常被碎片化訊息包圍，需要一些快速、簡潔、情感上的支持。</p>
-                                            <p>雞湯文因為短小易讀、容易被轉貼，符合這種需求。</p>
+                                            <p data-info-i18n="p3_r2_p1">在社群平台中，人們常被碎片化訊息包圍，需要一些快速、簡潔、情感上的支持。</p>
+                                            <p data-info-i18n="p3_r2_p2">雞湯文因為短小易讀、容易被轉貼，符合這種需求。</p>
                                         </div>
                                     </div>
                                     <!-- Row 3 -->
-                                    <div class="flex gap-8 border-t-2 border-black pt-6">
+                                    <div class="flex gap-8 border-t border-black pt-6">
                                         <div style="width: 35%;">
-                                            <p>傳統支持系統弱化</p>
+                                            <p data-info-i18n="p3_r3_t">傳統支持系統弱化</p>
                                         </div>
                                         <div class="flex flex-col gap-4" style="width: 65%;">
-                                            <p>過去或許有較強的家庭、社區、宗教、世代傳承的情感支持結構，但在現代社會這些支持結構可能被弱化，許多人不得不透過閱讀、網絡社群尋找安慰與歸屬。</p>
+                                            <p data-info-i18n="p3_r3_p1">過去或許有較強的家庭、社區、宗教、世代傳承的情感支持結構，但在現代社會這些支持結構可能被弱化，許多人不得不透過閱讀、網絡社群尋找安慰與歸屬。</p>
                                         </div>
                                     </div>
                                     <!-- Row 4 -->
-                                    <div class="flex gap-8 border-t-2 border-black pt-6">
+                                    <div class="flex gap-8 border-t border-black pt-6">
                                         <div style="width: 35%;">
-                                            <p>意義尋求與精神空缺</p>
+                                            <p data-info-i18n="p3_r4_t">意義尋求與精神空缺</p>
                                         </div>
                                         <div class="flex flex-col gap-4" style="width: 65%;">
-                                            <p>現代社會在物質富足之後，人們的精神／意義需求變得更突出。</p>
-                                            <p>即便物質上足夠，也可能在心理、情感、生命意義上感到缺乏。雞湯文正好提供一種「意義感的瞬間補品」。</p>
+                                            <p data-info-i18n="p3_r4_p1">現代社會在物質富足之後，人們的精神／意義需求變得更突出。</p>
+                                            <p data-info-i18n="p3_r4_p2">即便物質上足夠，也可能在心理、情感、生命意義上感到缺乏。雞湯文正好提供一種「意義感的瞬間補品」。</p>
                                         </div>
                                     </div>
                                     <!-- Row 5 -->
-                                    <div class="flex gap-8 border-t-2 border-black pt-6">
+                                    <div class="flex gap-8 border-t border-black pt-6">
                                         <div style="width: 35%;">
-                                            <p>自我反思與成長的渴望</p>
+                                            <p data-info-i18n="p3_r5_t">自我反思與成長的渴望</p>
                                         </div>
                                         <div class="flex flex-col gap-4" style="width: 65%;">
-                                            <p>有些人閱讀雞湯文是為了反思自己、理清思緒、重整信念，尋求內在力量。雖然有時落差，但那個渴望是真實存在的。</p>
+                                            <p data-info-i18n="p3_r5_p1">有些人閱讀雞湯文是為了反思自己、理清思緒、重整信念，尋求內在力量。雖然有時落差，但那個渴望是真實存在的。</p>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </section>
                         <section id="research-part4" class="flex flex-col gap-8" data-scroll-anim style="max-width: 70%;">
-                            <div class="en">Part 4</div>
+                            <div data-info-i18n="part4_label">四</div>
                             <div id="research-content-4" class="leading-relaxed flex flex-col gap-6">
                                 <div class="flex flex-col">
-                                    <h4 style="font-weight: normal;">毒雞湯</h4>
-                                    <h4 class="en" style="font-weight: normal;">The Poison Chicken Soup</h4>
+                                    <h4 style="font-weight: normal;" data-zh-only>毒雞湯</h4>
+                                    <h4 class="en" style="font-weight: normal;" data-en-only>The Poison Chicken Soup</h4>
                                 </div>
-                                <h4 class="mt-4" style="font-weight: normal;">定義與特質</h4>
-                                <p>一些文字看起來很有道理，也有蠻多人認同，但讀起來有些部分怪怪的。是對雞湯文化的一種反撲 / 批評語言，用來指那些「表面溫暖、實則有害」的語錄或文章。</p>
+                                <h4 class="mt-4" style="font-weight: normal;" data-info-i18n="p4_def_title">定義與特質</h4>
+                                <p data-info-i18n="p4_intro">一些文字看起來很有道理，也有蠻多人認同，但讀起來有些部分怪怪的。是對雞湯文化的一種反撲 / 批評語言，用來指那些「表面溫暖、實則有害」的語錄或文章。</p>
                                 <div class="flex flex-col gap-3">
-                                    <div class="flex gap-3"><span>①</span><p>語句看似勸世、正能量，但若過度信賴可能導致對自我更加苛責或焦慮。</p></div>
-                                    <div class="flex gap-3"><span>②</span><p>往往強調單一因果或簡化成功公式（如「努力就能成功」、「你必須很努力，才能看起來毫不費力」），忽略情境、運氣、資源不平等等因素。</p></div>
-                                    <div class="flex gap-3"><span>③</span><p>常有誇大、片面、二元對立的語調（把世界分為「成功者 / 普通人」「努力者 / 失敗者」等）</p></div>
-                                    <div class="flex gap-3"><span>④</span><p>容易引發內耗、焦慮、比較與自我懷疑 — 當你做不到它說的那樣，你可能會自責。</p></div>
-                                    <div class="flex gap-3"><span>⑤</span><p>在網絡文化中，毒雞湯也可能被刻意做成噱頭、反諷版本，以「毒性」和悲觀語調混用，造成娛樂性或諷刺效果。</p></div>
+                                    <div class="flex gap-3"><span>①</span><p data-info-i18n="p4_i1">語句看似勸世、正能量，但若過度信賴可能導致對自我更加苛責或焦慮。</p></div>
+                                    <div class="flex gap-3"><span>②</span><p data-info-i18n="p4_i2">往往強調單一因果或簡化成功公式（如「努力就能成功」、「你必須很努力，才能看起來毫不費力」），忽略情境、運氣、資源不平等等因素。</p></div>
+                                    <div class="flex gap-3"><span>③</span><p data-info-i18n="p4_i3">常有誇大、片面、二元對立的語調（把世界分為「成功者 / 普通人」「努力者 / 失敗者」等）</p></div>
+                                    <div class="flex gap-3"><span>④</span><p data-info-i18n="p4_i4">容易引發內耗、焦慮、比較與自我懷疑 — 當你做不到它說的那樣，你可能會自責。</p></div>
+                                    <div class="flex gap-3"><span>⑤</span><p data-info-i18n="p4_i5">在網絡文化中，毒雞湯也可能被刻意做成噱頭、反諷版本，以「毒性」和悲觀語調混用，造成娛樂性或諷刺效果。</p></div>
                                 </div>
                             </div>
                         </section>
                         <section class="flex flex-col gap-8" style="max-width: 70%;">
                             <div class="leading-relaxed flex flex-col gap-6">
-                                <h4 style="font-weight: normal;">這個人認為</h4>
-                                <p>雞湯是一種說法，但不完全正確，因為它模糊、簡單且正向。它會隨著讀者的人生經歷、社會歷練和思想深度而產生不同的見解。不論是相信／不相信這種說法，都會深化成某種生活態度與思想。</p>
+                                <h4 style="font-weight: normal;" data-info-i18n="closing_title">這個人認為</h4>
+                                <p data-info-i18n="closing_p1">雞湯是一種說法，但不完全正確，因為它模糊、簡單且正向。它會隨著讀者的人生經歷、社會歷練和思想深度而產生不同的見解。不論是相信／不相信這種說法，都會深化成某種生活態度與思想。</p>
                             </div>
                         </section>
-                        <button onclick="scrollInfoToTop()" class="en hover-underline self-start" style="background:none; border:none; cursor:pointer; padding:0; color:#000; font-size: var(--fs-body);">Back to top</button>
+                        <button onclick="scrollInfoToTop()" class="info-opacity-btn self-start" style="background:none; border:none; cursor:pointer; padding:0; color:#000; font-size: var(--fs-5);" data-info-i18n="back_to_top">回到頂部</button>
                     </div>
                 </div>
             </div>
@@ -653,8 +682,8 @@
     </div>
 
     <!-- JavaScript -->
-    <script src="js/config.js?v=20261103i"></script>
-    <script src="js/nfc.js?v=20261103i"></script>
+    <script src="js/config.js?v=20261103t"></script>
+    <script src="js/nfc.js?v=20261103t"></script>
     <!-- 收藏雞湯 Overlay -->
     <div id="save-overlay" style="display:none; position:fixed; inset:0; background:#ffffff; z-index:500; box-sizing:border-box;">
         <div class="flex w-full h-full">
@@ -664,7 +693,7 @@
                     <div id="save-card" style="position:relative; background:#f2f2f2; color:#000000; display:flex; align-items:center; justify-content:center; box-sizing:border-box; overflow:hidden;">
                         <div id="save-card-content" style="width:720px; max-width:85%; display:flex; flex-direction:column; align-items:center; gap:14px; text-align:center;">
                             <p id="save-card-text" style="font-size:36px; font-weight:500; text-wrap:balance; line-break:strict; margin:0;"></p>
-                            <p id="save-card-text-en" class="en" style="font-size:22px; font-weight:400; text-wrap:balance; margin:0; opacity:0.75;"></p>
+                            <p id="save-card-text-en" class="en" style="font-size:22px; font-weight:400; text-wrap:balance; margin:0; color:#404040;"></p>
                         </div>
                         <img id="save-card-logo" src="Logo/雞湯Logo White.png" alt="logo" style="position:absolute; right:60px; bottom:60px; height:56px; opacity:1; filter:invert(0);" />
                     </div>
@@ -677,55 +706,55 @@
 
                 <!-- 比例 -->
                 <div class="flex flex-col gap-2">
-                    <span class="fs-hint">比例</span>
+                    <span class="fs-6">比例</span>
                     <div class="flex gap-4">
-                        <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="save-ratio" value="16:9" class="save-radio"> <span class="en fs-hint">16:9</span></label>
-                        <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="save-ratio" value="4:5" class="save-radio" checked> <span class="en fs-hint">4:5</span></label>
-                        <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="save-ratio" value="1:1" class="save-radio"> <span class="en fs-hint">1:1</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="save-ratio" value="16:9" class="save-radio"> <span class="en fs-6">16:9</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="save-ratio" value="4:5" class="save-radio" checked> <span class="en fs-6">4:5</span></label>
+                        <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="save-ratio" value="1:1" class="save-radio"> <span class="en fs-6">1:1</span></label>
                     </div>
                 </div>
 
                 <!-- 背景色 -->
                 <div class="flex items-center gap-3">
-                    <span class="fs-hint" style="min-width:4rem;">背景色</span>
+                    <span class="fs-6" style="min-width:4rem;">背景色</span>
                     <input id="save-bg-color" type="color" value="#f2f2f2" style="width:32px; height:32px; border:1px solid #000; cursor:pointer; padding:0;">
                 </div>
 
                 <!-- 文字色 -->
                 <div class="flex items-center gap-3">
-                    <span class="fs-hint" style="min-width:4rem;">文字色</span>
+                    <span class="fs-6" style="min-width:4rem;">文字色</span>
                     <input id="save-text-color" type="color" value="#000000" style="width:32px; height:32px; border:1px solid #000; cursor:pointer; padding:0;">
                 </div>
 
                 <!-- 邊框色 + 無邊框 -->
                 <div class="flex items-center gap-3">
-                    <span class="fs-hint" style="min-width:4rem;">邊框</span>
+                    <span class="fs-6" style="min-width:4rem;">邊框</span>
                     <input id="save-border-color" type="color" value="#000000" style="width:32px; height:32px; border:1px solid #000; cursor:pointer; padding:0;">
-                    <label class="flex items-center gap-1 cursor-pointer"><input id="save-no-border" type="checkbox" class="custom-checkbox" checked> <span class="fs-hint">無邊框</span></label>
+                    <label class="flex items-center gap-1 cursor-pointer"><input id="save-no-border" type="checkbox" class="custom-checkbox" checked> <span class="fs-6">無邊框</span></label>
                 </div>
 
                 <!-- 寄送狀態提示 -->
-                <p id="save-status" class="fs-hint" style="opacity:0.6; min-height:1.2em;"></p>
+                <p id="save-status" class="fs-6" style="color: var(--gray-2); min-height:1.2em;"></p>
 
                 <!-- Email + 送出箭頭（底線 input） -->
                 <div style="position:relative; margin-top:auto;">
                     <input id="save-email" type="email" placeholder="Your Email" class="save-email-input" />
                     <button id="save-send-btn" onclick="sendSaveCard()" class="save-email-send">
                         <span class="en">Send</span>
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2 8H14M14 8L8 2M14 8L8 14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">arrow_forward</span>
                     </button>
                 </div>
 
                 <!-- NFC 感應帶走 -->
-                <button id="save-nfc-btn" onclick="shareCardViaNFC()" style="background:transparent; color:#000; border:1px solid #000; padding:10px 16px; cursor:pointer; font-size: var(--fs-hint); margin-top:8px;">
+                <button id="save-nfc-btn" onclick="shareCardViaNFC()" style="background:transparent; color:#000; border:1px solid #000; padding:12px 16px 10px; line-height:1.15; cursor:pointer; font-size: var(--fs-6); margin-top:8px;">
                     感應手機帶走
                 </button>
-                <p id="save-nfc-status" style="font-size: var(--fs-hint); opacity:0.7; min-height:1.2em; text-align:center;"></p>
+                <p id="save-nfc-status" style="font-size: var(--fs-6); color: var(--gray-1); min-height:1.2em; text-align:center;"></p>
 
                 <!-- Reset / Cancel：文字連結風格 -->
                 <div class="flex flex-col items-start gap-3">
-                    <button onclick="resetSaveDefaults()" class="en hover-underline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-body);padding:0;">Reset</button>
-                    <button onclick="closeSaveOverlay()" class="en hover-underline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-body);padding:0;">Cancel</button>
+                    <button onclick="resetSaveDefaults()" class="en hover-underline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-5);padding:0;">Reset</button>
+                    <button onclick="closeSaveOverlay()" class="en hover-underline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-5);padding:0;">Cancel</button>
                 </div>
             </div>
         </div>
@@ -761,7 +790,7 @@
     };
     </script>
 
-    <script src="js/main.js?v=20261103i"></script>
-    <script src="js/test-mode.js?v=20261103i"></script>
+    <script src="js/main.js?v=20261103t"></script>
+    <script src="js/test-mode.js?v=20261103t"></script>
 </body>
 </html>

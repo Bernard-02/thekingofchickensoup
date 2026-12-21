@@ -8,19 +8,15 @@
 
     <title>你的雞湯 — The King of Chicken Soup</title>
     <link rel="icon" type="image/png" href="Logo/Website Favicon.png">
-    <link rel="stylesheet" href="css/style.css?v=20261103i">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+    <link rel="stylesheet" href="css/style.css?v=20261103w">
     <script src="vendor/tailwind.js"></script>
     <script src="vendor/html2canvas.min.js"></script>
 
     <style>
-        /* 卡片英文用 Inter（Google Fonts 的 Helvetica 替身，打包在 vendor/ 三平台出圖才一致）；只有這頁用，裝置端維持 Helvetica */
-        @font-face {
-            font-family: 'Inter';
-            font-style: normal;
-            font-weight: 400;
-            font-display: swap;
-            src: url('vendor/fonts/inter-400-latin.woff2') format('woff2');
-        }
+        /* 卡片英文改與主站共用 Inter（已在 css/style.css 載入 vendor/fonts/inter-latin.woff2） */
         html, body { background: #f2f2f2; min-height: 100%; overflow: auto; }
         .page {
             min-height: 100dvh;
@@ -31,18 +27,39 @@
             gap: 24px;
             padding: var(--page-pad);
         }
-        /* 預覽 = 實際存下來的 PNG，手機可以直接長按存相簿 */
-        #card-img { height: min(calc(100dvh - 2 * var(--page-pad) - 140px), 760px); aspect-ratio: 9 / 16; }
+        .card-stage {
+            perspective: 1000px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* 預覽 = 實際存下來的 PNG，點擊直接下載，手機也可長按存相簿 */
+        #card-img {
+            height: min(calc(100dvh - 2 * var(--page-pad) - 96px), 760px);
+            aspect-ratio: 9 / 16;
+            display: block;
+            cursor: pointer;
+            will-change: transform, box-shadow;
+            box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+            transition: box-shadow 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        #card-img.is-tilting {
+            transition: none;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #card-img:hover {
+                box-shadow: 0 14px 28px rgba(0, 0, 0, 0.10), 0 4px 10px rgba(0, 0, 0, 0.05);
+            }
+        }
 
-        /* 出圖用：1080×1920 原尺寸排版，放在畫面外，html2canvas 拍完轉成上面的 #card-img
-           字級以中文 64 為基準：編號 / 英文 48（中文的 3/4，拉近中英落差）、logo 高 112*/
+        /* 出圖用：1080×1920 原尺寸排版，放在畫面外，html2canvas 拍完轉成上面的 #card-img */
         #card {
             position: absolute;
             left: -10000px;
             top: 0;
             width: 1080px;
             height: 1920px;
-            padding: 0 120px;
+            padding: 0 110px 120px;
             background: #f2f2f2;
             color: #000;
             border: 3px solid #000;
@@ -53,17 +70,25 @@
             text-align: center;
         }
         #card.no-border { border: none; }
-        #card .en { font-family: 'Inter', 'Helvetica', 'Arial', sans-serif; }
-        #card-num { font-size: 48px; margin-bottom: 26px; }
-        #card-cn { font-size: 64px; font-weight: 500; margin-bottom: 38px; text-wrap: balance; line-break: strict; }
-        #card-en { font-size: 48px; text-wrap: balance; }
-        #card-reasoning { font-size: 30px; line-height: 1.6; opacity: 0.65; margin-top: 48px; text-wrap: balance; }
-        /* IG 限動底部 ~250px 會被回覆列蓋住，logo 放在它上面 */
-        #card-logo { position: absolute; left: 0; right: 0; bottom: 260px; margin: 0 auto; height: 112px; }
+        #card .en { font-family: var(--font-en); letter-spacing: var(--ls-en); font-weight: var(--fw-en); }
+        #card-num { font-size: 60px; letter-spacing: 0.04em !important; margin-bottom: 44px; }
+        #card-cn { font-size: 58px; font-weight: 500; line-height: 1.35; margin-bottom: 24px; text-wrap: balance; line-break: strict; }
+        #card-en { font-size: 54px; line-height: 1.15; text-wrap: balance; }
+        #card-reasoning { font-size: 30px; line-height: 1.6; color: #555555; margin-top: 48px; text-wrap: balance; }
+        /* 底部品牌列：左邊雞湯王 + 右邊 Logo（用 margin-right 不用 flex gap，確保 html2canvas 精準輸出） */
+        #card-brand {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 150px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #card-mascot { height: 120px; width: auto; margin-right: 28px; display: block; }
+        #card-logo { height: 112px; width: auto; display: block; }
 
-        .actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-        .actions .primary-btn { margin: 0; }
-        .hint { font-size: var(--fs-hint); opacity: 0.6; text-align: center; }
+        .hint { font-size: var(--fs-6); color: var(--gray-2); text-align: center; }
         .error { color: #c00; text-align: center; max-width: 320px; }
     </style>
 </head>
@@ -71,12 +96,10 @@
     <div class="page">
         <p id="error-msg" class="error" style="display:none;"></p>
         <p id="loading" class="hint">卡片製作中…</p>
-        <img id="card-img" alt="你的雞湯卡片" style="display:none;">
-        <div id="actions" class="actions" style="display:none;">
-            <button id="save-btn" class="primary-btn btn-solid" onclick="savePNG()">儲存圖片</button>
-            <button class="primary-btn" onclick="location.href='/'">回首頁</button>
+        <div id="card-stage" class="card-stage" style="display:none;">
+            <img id="card-img" alt="你的雞湯卡片" onclick="savePNG()" role="button" tabindex="0" aria-label="點擊下載圖片" title="點擊下載圖片">
         </div>
-        <p id="hint" class="hint" style="display:none;">也可以長按圖片存到相簿</p>
+        <p id="hint" class="hint" style="display:none;">點擊圖片即可下載</p>
     </div>
 
     <div id="card">
@@ -84,9 +107,12 @@
         <p id="card-cn"></p>
         <p id="card-en" class="en" style="display:none;"></p>
         <p id="card-reasoning" style="display:none;"></p>
-        <img id="card-logo" src="Logo/雞湯Logo.png" alt="">
+        <div id="card-brand">
+            <img id="card-mascot" src="Images/雞湯王.png" alt="">
+            <img id="card-logo" src="Logo/雞湯Logo.png" alt="">
+        </div>
     </div>
 
-    <script src="js/card.js?v=20261103i"></script>
+    <script src="js/card.js?v=20261103w"></script>
 </body>
 </html>

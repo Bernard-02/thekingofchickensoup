@@ -46,11 +46,20 @@ window.showView = function(viewId) {
         window.cancelRevealHold();
     }
 
-    // 控制全域 Logo 顯示/隱藏 (因為資訊頁面自己有專屬左下角Logo，所以全域的要藏起來；書本脈絡是長文，logo 會壓字)
-    if (viewId === 'info-website-view' || viewId === 'book-context-view') {
+    // 控制全域 Logo 顯示/隱藏 (資訊頁有專屬左下角 Logo；原句頁展開脈絡時由 footer 內的 logo 無縫接手)
+    const isContextOpen = viewId === 'quote-reveal-view' && nextView.classList.contains('context-open');
+    if (viewId === 'info-website-view') {
         logo.classList.add('hidden');
-    } else {
+        logo.classList.remove('logo-docked-hidden');
+    } else if (isContextOpen) {
         logo.classList.remove('hidden');
+        logo.classList.add('logo-docked-hidden');
+    } else {
+        logo.classList.remove('hidden', 'logo-docked-hidden');
+    }
+
+    if (viewId === 'info-website-view' && typeof updateInfoBackButton === 'function') {
+        updateInfoBackButton();
     }
 
     if (currentView && currentView !== nextView) {
@@ -89,7 +98,7 @@ window.toggleAccordion = function(btn) {
                 content._accordionOpen = false;
             }
         });
-        icon.textContent = '+';
+        icon.textContent = 'add';
     } else {
         // 先隱藏地測量目標高度與 padding
         content.style.visibility = 'hidden';
@@ -119,7 +128,7 @@ window.toggleAccordion = function(btn) {
                 }
             }
         );
-        icon.textContent = '−';
+        icon.textContent = 'remove';
     }
 };
 
@@ -204,8 +213,9 @@ window.switchInfoTab = function(tabId) {
         targetPane.classList.remove('hidden');
 
         if (tabId === 'about') {
-            // About：段落逐一從下往上 fade in
-            const paragraphs = Array.from(targetPane.querySelectorAll('p, a'));
+            // About：只針對目前語言的段落與社群連結做進場動畫
+            const activeAboutSelector = infoLang === 'en' ? '#about-en p' : '#about-zh p';
+            const paragraphs = Array.from(targetPane.querySelectorAll(`${activeAboutSelector}, .social-link-btn`));
             gsap.fromTo(paragraphs,
                 { opacity: 0, y: 16 },
                 { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out', stagger: 0.1 }
@@ -333,6 +343,8 @@ function goToQuestions() {
     currentSelectedOption = null;
     finalQuizResult = null;
     window.finalQuizResult = null;
+    infoReturnView = null;
+    resetBookContextState();
     renderQuestion(currentQuestionIndex);
     showView('question-view');
 }
@@ -345,6 +357,11 @@ function restart() {
     userAnswers = [];
     finalQuizResult = null;
     window.finalQuizResult = null;
+    infoReturnView = null;
+    hasCookedThisSession = false;
+    resetBookContextState();
+    cancelActiveChat();
+    if (typeof applyInfoLang === 'function') applyInfoLang('zh', false);
     // AI 聊天狀態也要清，避免下一個使用者看到上一個人的結果
     chatAIResult = null;
     lastChatMessage = '';
@@ -373,7 +390,9 @@ function renderQuestion(index) {
     const questionEnEl = document.getElementById('question-text-en');
     if (questionEnEl) questionEnEl.textContent = '';
 
-    // 進度（容器選擇題不顯示題號）
+    // 進度（容器選擇題不顯示題號，並標記 is-container-choice 讓選項卡對齊畫面垂直中線）
+    const questionView = document.getElementById('question-view');
+    if (questionView) questionView.classList.toggle('is-container-choice', q.type === 'container-choice');
     const progressEl = document.getElementById('question-progress');
     if (q.type === 'container-choice') {
         progressEl.textContent = '';
@@ -394,6 +413,7 @@ function renderQuestion(index) {
     // 確定按鈕
     const confirmBtn = document.getElementById('confirm-question');
     confirmBtn.classList.remove('visible');
+    confirmBtn.style.display = '';
 
     // 右下角雞湯王：所有題型都顯示，預設睜眼；container-choice 預設沒輔助文字，點擊鍋子才出現
     const mascot = document.getElementById('question-mascot');
@@ -404,7 +424,10 @@ function renderQuestion(index) {
         mascotHint.textContent = '';
         mascotHint.style.opacity = '0';
     }
-    if (mascotWrap) mascotWrap.style.display = 'flex';
+    if (mascotWrap) {
+        mascotWrap.style.display = 'flex';
+        mascotWrap.classList.remove('mascot-speaking', 'mascot-muted');
+    }
 
     // 左下角雞湯學徒：只在 container-choice 出現
     const mascotWrapLeft = document.getElementById('question-mascot-wrap-left');
@@ -413,7 +436,16 @@ function renderQuestion(index) {
         mascotHintLeft.textContent = '';
         mascotHintLeft.style.opacity = '0';
     }
-    if (mascotWrapLeft) mascotWrapLeft.style.display = (q.type === 'container-choice') ? 'flex' : 'none';
+    if (mascotWrapLeft) {
+        mascotWrapLeft.style.display = (q.type === 'container-choice') ? 'flex' : 'none';
+        mascotWrapLeft.classList.remove('mascot-speaking', 'mascot-muted');
+    }
+
+    const containerQuote = document.getElementById('container-choice-quote');
+    if (containerQuote) {
+        containerQuote.textContent = '';
+        containerQuote.style.opacity = '0';
+    }
 
     // 題目 fade in 0.6s 結束後選項緊接進場
     const optionStartDelay = 0.65;
@@ -463,21 +495,63 @@ const CONTAINER_IMAGE_BY_TITLE = {
     '雞湯王的鍋子':   'Images/雞湯王的鍋子.png',
 };
 
-// 容器選擇題：點擊鍋子後，對應 mascot 旁邊顯示的說明文字
-// 學徒（左）自己講第一人稱；王（右）講自己的鍋子
+// 容器選擇題：hover / 點擊鍋子後，在下方剩餘空間正中央以「」顯示對應角色對白＋署名，並呼應角落角色
 const CONTAINER_HINT_BY_TITLE = {
-    '雞湯學徒的鍋子': '我跟著雞湯王學煮雞湯已經有3個月的時間了',
-    '雞湯王的鍋子':   '我用了接近1年熬製的雞湯，還不來品嘗？',
-};
-
-// 哪個鍋子由哪一邊的 mascot 出聲（'left' = 學徒, 'right' = 王）
-const CONTAINER_SIDE_BY_TITLE = {
-    '雞湯學徒的鍋子': 'left',
-    '雞湯王的鍋子':   'right',
+    '雞湯學徒的鍋子': {
+        text: '「我跟著雞湯王學煮雞湯已經有3個月的時間了」',
+        speaker: '雞湯學徒',
+        side: 'left',
+    },
+    '雞湯王的鍋子': {
+        text: '「我用了接近1年熬製的雞湯，還不來品嘗？」',
+        speaker: '雞湯王',
+        side: 'right',
+    },
 };
 
 function renderContainerChoice(q, optionsContainer, confirmBtn, optionStartDelay) {
     optionsContainer.classList.add('container-choice-layout');
+
+    // PC（有 hover 的精準指標）：hover 選項即顯示人物對白、點擊直接進下一頁，隱藏確定按鈕
+    // 手機／觸控（無 hover）：保留「點選看對白 → 按確定」避免看不到人物對白
+    const isDesktopHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (isDesktopHover) {
+        confirmBtn.style.display = 'none';
+    }
+
+    const quoteEl = document.getElementById('container-choice-quote');
+    const mascotRight = document.getElementById('question-mascot-wrap');
+    const mascotLeft = document.getElementById('question-mascot-wrap-left');
+
+    const showMascotHint = (title) => {
+        const info = CONTAINER_HINT_BY_TITLE[title];
+        if (quoteEl) {
+            if (info) {
+                quoteEl.textContent = info.text;
+                const sp = document.createElement('span');
+                sp.className = 'container-choice-speaker';
+                sp.textContent = `— ${info.speaker}`;
+                quoteEl.appendChild(sp);
+                quoteEl.style.opacity = '1';
+            } else {
+                quoteEl.style.opacity = '0';
+            }
+        }
+        if (mascotLeft && mascotRight && info) {
+            mascotLeft.classList.toggle('mascot-speaking', info.side === 'left');
+            mascotLeft.classList.toggle('mascot-muted', info.side !== 'left');
+            mascotRight.classList.toggle('mascot-speaking', info.side === 'right');
+            mascotRight.classList.toggle('mascot-muted', info.side !== 'right');
+        }
+    };
+
+    const hideMascotHints = () => {
+        if (quoteEl) quoteEl.style.opacity = '0';
+        if (mascotLeft) mascotLeft.classList.remove('mascot-speaking', 'mascot-muted');
+        if (mascotRight) mascotRight.classList.remove('mascot-speaking', 'mascot-muted');
+    };
+
+    let submitted = false;
 
     q.options.forEach((opt, i) => {
         const box = document.createElement('button');
@@ -513,26 +587,30 @@ function renderContainerChoice(q, optionsContainer, confirmBtn, optionStartDelay
         gsap.set(box, { opacity: 0, y: 20, pointerEvents: 'none' });
         gsap.to(box, { opacity: 1, y: 0, pointerEvents: 'auto', duration: 0.5, ease: 'power2.out', delay: optionStartDelay + i * 0.1 });
 
-        box.addEventListener('click', () => {
-            optionsContainer.querySelectorAll('.container-choice-box').forEach(b => b.classList.remove('selected'));
-            box.classList.add('selected');
-            currentSelectedValue = opt.value;
-            currentSelectedOption = opt;
-            confirmBtn.classList.add('visible');
-            // 哪一邊出聲：學徒鍋子 → 左邊學徒；王鍋子 → 右邊王。另一邊清空。
-            const side = CONTAINER_SIDE_BY_TITLE[opt.title];
-            const text = CONTAINER_HINT_BY_TITLE[opt.title] || '';
-            const mascotHint = document.getElementById('question-mascot-hint');
-            const mascotHintLeft = document.getElementById('question-mascot-hint-left');
-            if (mascotHint) {
-                mascotHint.textContent = (side === 'right') ? text : '';
-                mascotHint.style.opacity = (side === 'right' && text) ? '1' : '0';
-            }
-            if (mascotHintLeft) {
-                mascotHintLeft.textContent = (side === 'left') ? text : '';
-                mascotHintLeft.style.opacity = (side === 'left' && text) ? '1' : '0';
-            }
-        });
+        if (isDesktopHover) {
+            box.addEventListener('mouseenter', () => showMascotHint(opt.title));
+            box.addEventListener('focus', () => showMascotHint(opt.title));
+            box.addEventListener('mouseleave', hideMascotHints);
+            box.addEventListener('blur', hideMascotHints);
+            box.addEventListener('click', () => {
+                if (submitted) return;
+                submitted = true;
+                optionsContainer.querySelectorAll('.container-choice-box').forEach(b => b.classList.remove('selected'));
+                box.classList.add('selected');
+                currentSelectedValue = opt.value;
+                currentSelectedOption = opt;
+                confirmQuestion();
+            });
+        } else {
+            box.addEventListener('click', () => {
+                optionsContainer.querySelectorAll('.container-choice-box').forEach(b => b.classList.remove('selected'));
+                box.classList.add('selected');
+                currentSelectedValue = opt.value;
+                currentSelectedOption = opt;
+                confirmBtn.classList.add('visible');
+                showMascotHint(opt.title);
+            });
+        }
     });
 }
 
@@ -731,6 +809,22 @@ function keyHint(text) {
                .replace('用空白鍵', '點按畫面');
 }
 
+const COOKED_ONCE_KEY = 'chickensoup_cooked_once';
+let hasCookedThisSession = false;
+
+function hasPlayedCooking() {
+    if (CONFIG.useNFC) return hasCookedThisSession;
+    if (hasCookedThisSession) return true;
+    try { return localStorage.getItem(COOKED_ONCE_KEY) === '1'; } catch (e) { return false; }
+}
+
+function markCookingCompleted() {
+    hasCookedThisSession = true;
+    if (!CONFIG.useNFC) {
+        try { localStorage.setItem(COOKED_ONCE_KEY, '1'); } catch (e) {}
+    }
+}
+
 window.goToCooking = function() {
     cookingStepIndex = 0;
     cookingAdvancing = false;
@@ -739,64 +833,72 @@ window.goToCooking = function() {
     buildCookingProgressBoxes();
     showView('cooking-view');
     // 進熬製頁不直接跑 step 0，先給觀眾看「接下來請用空白鍵互動」的提示
-    // 按一下空白鍵才正式開始
+    // 按一下空白鍵才正式開始；玩過一次再回來則提供跳過或重玩的選擇
     showCookingIntro();
 };
 
-// 熬製前的提示畫面：藏掉鍋子舞台 + 下方進度條，露提示文字 + 「確定」按鈕
-// 點按鈕 → 揭曉舞台 + 開始 step 0
-function showCookingIntro() {
+// 熬製前的提示畫面：藏掉鍋子舞台 + 下方進度條，露提示文字 + 按鈕
+// 第一次：空白鍵說明 + 「確定」；玩過一次：可選「再熬一次」或「直接跳過」到成品頁
+function showCookingIntro(forceSpacebarIntro = false) {
+    const cookingView = document.getElementById('cooking-view');
     const titleEl   = document.getElementById('cooking-step-title');
     const hintEl    = document.getElementById('cooking-hint');
     const hintWrap  = document.getElementById('cooking-hint-wrap');
-    const hintIconEl= document.getElementById('cooking-hint-icon');
     const kwEl      = document.getElementById('cooking-keyword');
     const stage     = document.getElementById('cooking-stage');
     const ctrls     = document.getElementById('cooking-controls');
     const progress  = document.getElementById('cooking-progress-boxes');
     const stepProg  = document.getElementById('cooking-step-progress');
+    const canSkip   = !forceSpacebarIntro && hasPlayedCooking();
+
+    if (cookingView) cookingView.classList.add('is-cooking-intro');
 
     // intro 期間藏掉鍋子舞台 + 下方進度條 + 上方步驟編號（還沒進到步驟，先別暴雷）
     // 用 display:none 把佔位也收掉，避免空白鍵圖被推到下方
     if (stage)    stage.style.display    = 'none';
     if (progress) progress.style.display = 'none';
     if (stepProg) stepProg.style.display = 'none';
-    // intro 不顯示左邊小雞湯王（那是步驟內的提示用）
-    if (hintIconEl) hintIconEl.style.display = 'none';
 
-    // 視覺順序：小副標「接下來」→ 大標「請用空白鍵進行互動」
+    // 視覺順序：小副標 → 大標
     // DOM 自然順序是 title 先 hint(wrap) 後，這裡暫時把 wrap 移到 title 前面
     const parent = titleEl && titleEl.parentNode;
     if (parent && hintWrap && hintWrap.parentNode === parent) {
         parent.insertBefore(hintWrap, titleEl);
     }
 
-    if (hintEl)  hintEl.textContent  = '接下來';
-    if (titleEl) {
-        titleEl.textContent = keyHint('請用空白鍵進行互動');
-        titleEl.style.marginBottom = '72px'; // intro 的標題到鍵盤圖之間留比較多空間
-    }
     // intro 不需要 keyword 區塊，整個收掉避免留白
     if (kwEl)    { kwEl.textContent = ''; kwEl.style.opacity = 0; kwEl.style.display = 'none'; }
 
-    // 空白鍵示意圖（只在 intro 顯示，按確定後移除；觸控裝置沒有鍵盤就不放）
     let introImg = document.getElementById('cooking-intro-img');
-    if (!IS_TOUCH && !introImg && ctrls && ctrls.parentNode) {
-        introImg = document.createElement('img');
-        introImg.id = 'cooking-intro-img';
-        introImg.src = 'Images/空白鍵.png';
-        introImg.alt = '';
-        introImg.style.cssText = 'display: block; margin: 0 auto 32px; width: 220px; height: auto;';
-        ctrls.parentNode.insertBefore(introImg, ctrls);
-    } else if (introImg) {
-        introImg.style.display = 'block';
+    if (canSkip) {
+        if (introImg) { introImg.remove(); introImg = null; }
+        if (hintEl)  hintEl.textContent  = '你已經熬過一次了';
+        if (titleEl) {
+            titleEl.textContent = '這次要再熬一次嗎？';
+            titleEl.style.marginBottom = '0';
+        }
+    } else {
+        if (hintEl)  hintEl.textContent  = '接下來';
+        if (titleEl) {
+            titleEl.textContent = keyHint('請用空白鍵進行互動');
+            titleEl.style.marginBottom = '2.5rem';
+        }
+        // 空白鍵示意圖（只在 intro 顯示，按確定後移除；觸控裝置沒有鍵盤就不放）
+        if (!IS_TOUCH && !introImg && ctrls && ctrls.parentNode) {
+            introImg = document.createElement('img');
+            introImg.id = 'cooking-intro-img';
+            introImg.src = 'Images/空白鍵.png';
+            introImg.alt = '';
+            introImg.style.cssText = 'display: block; margin: 0 auto; width: 220px; height: auto;';
+            ctrls.parentNode.insertBefore(introImg, ctrls);
+        } else if (introImg) {
+            introImg.style.display = 'block';
+        }
     }
 
-    let advanced = false;
-    const advance = () => {
-        if (advanced) return;
-        advanced = true;
+    const cleanupIntro = () => {
         cookingKey.down = null;
+        if (cookingView) cookingView.classList.remove('is-cooking-intro');
         // 移除空白鍵示意圖
         const img = document.getElementById('cooking-intro-img');
         if (img) img.remove();
@@ -809,22 +911,67 @@ function showCookingIntro() {
         if (stage)    stage.style.display    = '';
         if (progress) progress.style.display = '';
         if (stepProg) stepProg.style.display = '';
+    };
+
+    let advanced = false;
+    const advance = () => {
+        if (advanced) return;
+        advanced = true;
+        cleanupIntro();
         renderCookingStep();
+    };
+    const skip = () => {
+        if (advanced) return;
+        advanced = true;
+        clearCookingState();
+        showSoupResult();
+        // 等 showView 的 300ms fade-out 結束、#cooking-view 隱藏後再還原 DOM，避免淡出期間閃出上一個步驟的舞台與進度條
+        setTimeout(() => {
+            if (!cookingView || !cookingView.classList.contains('active')) {
+                cleanupIntro();
+            }
+        }, 350);
     };
 
     if (ctrls) {
         ctrls.innerHTML = '';
-        const btn = document.createElement('button');
-        btn.className = 'primary-btn';   // 預設 border 樣式，hover 才填黑
-        btn.textContent = '確定';
-        btn.addEventListener('click', advance);
-        ctrls.appendChild(btn);
+        if (canSkip) {
+            const row = document.createElement('div');
+            row.className = 'flex flex-row flex-wrap items-center justify-center gap-4';
+
+            const playBtn = document.createElement('button');
+            playBtn.className = 'primary-btn';
+            playBtn.style.margin = '0';
+            playBtn.textContent = '再熬一次';
+            playBtn.addEventListener('click', () => {
+                if (advanced) return;
+                advanced = true;
+                showCookingIntro(true);
+            });
+
+            const skipBtn = document.createElement('button');
+            skipBtn.className = 'primary-btn btn-solid';
+            skipBtn.style.margin = '0';
+            skipBtn.textContent = '直接跳過';
+            skipBtn.addEventListener('click', skip);
+
+            row.appendChild(playBtn);
+            row.appendChild(skipBtn);
+            ctrls.appendChild(row);
+        } else {
+            const btn = document.createElement('button');
+            btn.className = 'primary-btn';   // 預設 border 樣式，hover 才填黑
+            btn.style.margin = '0';
+            btn.textContent = '確定';
+            btn.addEventListener('click', advance);
+            ctrls.appendChild(btn);
+        }
     }
 
-    // 空白鍵也能繼續（跟確定按鈕等效，呼應畫面上的鍵盤示意圖）
-    cookingKey.down = advance;
+    // 第一次可用空白鍵直接開始；玩過一次時停用空白鍵捷徑，避免誤觸跳過選擇
+    cookingKey.down = canSkip ? null : advance;
 
-    gsap.fromTo([hintEl, titleEl, introImg, ctrls].filter(Boolean),
+    gsap.fromTo([hintEl, titleEl, !canSkip ? introImg : null, ctrls].filter(Boolean),
         { opacity: 0, y: 12 },
         { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out', stagger: 0.1 }
     );
@@ -876,7 +1023,6 @@ function renderCookingStep() {
 
     const titleEl    = document.getElementById('cooking-step-title');
     const hintEl     = document.getElementById('cooking-hint');
-    const hintIconEl = document.getElementById('cooking-hint-icon');
     const kwEl       = document.getElementById('cooking-keyword');
     const stage      = document.getElementById('cooking-stage');
     const ctrls      = document.getElementById('cooking-controls');
@@ -884,8 +1030,6 @@ function renderCookingStep() {
 
     titleEl.textContent = step.title;
     if (hintEl) hintEl.textContent = keyHint(step.hint);
-    // 步驟頁顯示左邊小雞湯王 icon（intro 提示頁會藏起來）
-    if (hintIconEl) hintIconEl.style.display = '';
     if (progressEl) {
         progressEl.textContent = `${cookingStepIndex + 1} / ${COOKING_STEPS.length}`;
         progressEl.style.visibility = 'visible';
@@ -920,6 +1064,7 @@ function advanceCookingStep() {
         cookingStepIndex++;
         cookingAdvancing = false;
         if (cookingStepIndex >= COOKING_STEPS.length) {
+            markCookingCompleted();
             clearCookingState();
             showSoupResult();
         } else {
@@ -1698,14 +1843,14 @@ async function buildQuotesList(highlightNumber) {
 
     allQuotes.forEach(q => {
         const item = document.createElement('div');
-        item.className = 'flex items-baseline gap-4 px-2 py-2 border-t-2 border-black cursor-pointer last:border-b-2';
+        item.className = 'flex items-baseline gap-4 px-2 py-2 border-t border-black cursor-pointer last:border-b';
         item.id = `quote-item-${q.number}`;
         const pageNumber = getQuotePage(q.number);
         item.innerHTML = `
             <span class="en flex-shrink-0 text-lg tracking-tight" style="width: 3.5rem;">#${q.number}</span>
             <span class="flex-1 flex flex-col">
                 <span class="text-lg leading-relaxed">${q.translation}</span>
-                <span class="quote-page en text-lg text-right opacity-40 tracking-tight">P${pageNumber}</span>
+                <span class="quote-page en text-lg text-right tracking-tight">P${pageNumber}</span>
             </span>
         `;
 
@@ -1874,9 +2019,12 @@ function openQuotePanel(quote) {
     enEl.style.color = '#f2f2f2';
     const hint = document.getElementById('quote-panel-hint');
     if (CONFIG.useNFC) {
+        hint.style.opacity = '';
+        hint.style.color = 'var(--gray-3)';
         hint.textContent = '雞湯的香味出來啦！';
     } else {
-        hint.style.opacity = '1';
+        hint.style.opacity = '';
+        hint.style.color = '';
         hint.innerHTML = '<button class="primary-btn" onclick="this.disabled=true; revealQuoteInPanel()">打開這句雞湯</button>';
     }
 
@@ -1993,8 +2141,9 @@ window.revealQuoteInPanel = function() {
             opacity: 0, duration: 0.4, ease: 'power2.out',
             onComplete: () => {
                 const page = window.currentOpenedQuoteNumber ? getQuotePage(window.currentOpenedQuoteNumber) : null;
+                hint.style.color = 'var(--gray-3)';
                 hint.textContent = page ? `翻閱書本第 ${page} 頁以了解這句的脈絡` : '翻閱書本以了解這句的脈絡';
-                gsap.to(hint, { opacity: 0.5, duration: 0.6, delay: 0.5, ease: 'power2.out' });
+                gsap.to(hint, { opacity: 1, duration: 0.6, delay: 0.5, ease: 'power2.out' });
             }
         });
     });
@@ -2018,11 +2167,26 @@ window.revealQuote = function() {
     const numEl = document.getElementById('reveal-number');
     const zhEl = document.getElementById('reveal-zh');
     const enEl = document.getElementById('reveal-en');
-    const buttons = document.querySelectorAll('#quote-reveal-view .primary-btn, #reveal-links');
+    const buttons = document.querySelectorAll('#reveal-buttons .primary-btn, #reveal-buttons-web .primary-btn, #reveal-top-nav');
+
+    // 確保每次新揭曉都回到置中狀態（收起上次展開的脈絡）
+    resetBookContextState();
 
     numEl.textContent = `#${q.number}`;
-    zhEl.textContent = q.textCN || '';
-    enEl.textContent = q.textEN || '';
+    const rawCN = q.textCN || '';
+    const rawEN = q.textEN || '';
+    zhEl.textContent = rawCN;
+    enEl.textContent = rawEN;
+    zhEl.dataset.rawText = rawCN;
+    enEl.dataset.rawText = rawEN;
+
+    // 預先背景載入 book.json，讓點「查看脈絡」零延遲直接動畫
+    if (!bookData) {
+        fetch('data/book.json')
+            .then(r => r.json())
+            .then(d => { if (!bookData) bookData = d; })
+            .catch(() => {});
+    }
 
     // 累計這句被抽到的次數（這次的 reveal 也算一次）→ 寫進雞湯王提示的上面那一行
     const totalCount = incrementQuoteCount(q.id);
@@ -2065,24 +2229,401 @@ window.revealQuote = function() {
     }, 400);
 };
 
-// 書本脈絡（按鈕模式沒有實體書）：data/book.json，key = 雞湯編號，值 = 段落陣列；第一次點才載
+// 書本脈絡（按鈕模式沒有實體書）：Keynote / Shiki Magic Move 式逐字詞 FLIP + 交疊編輯節奏
 let bookData = null;
+let isContextAnimating = false;
+let contextTimeline = null;
+
+const MM_OPEN_PUNCT = new Set([...'「『（《〈【“‘(']);
+const MM_CLOSE_PUNCT = new Set([...'，。、：；！？…—–」』）》〉】”’.,!?;:)']);
+const MM_WORD_CHAR = /[A-Za-z0-9%+\-'.]/;
+
+function tokenizeRevealText(el, mode) {
+    if (!el) return [];
+    const raw = el.dataset.rawText !== undefined ? el.dataset.rawText : el.textContent;
+    el.dataset.rawText = raw;
+
+    const frag = document.createDocumentFragment();
+    const tokens = [];
+
+    if (mode === 'en') {
+        const parts = raw.split(/(\s+)/);
+        parts.forEach(part => {
+            if (!part) return;
+            if (/^\s+$/.test(part)) {
+                frag.appendChild(document.createTextNode(part));
+            } else {
+                const span = document.createElement('span');
+                span.className = 'mm-tok';
+                span.textContent = part;
+                frag.appendChild(span);
+                tokens.push(span);
+            }
+        });
+    } else {
+        const chars = [...raw];
+        let pendingOpen = '';
+        let lastWasToken = false;
+
+        const appendToken = (text) => {
+            if (lastWasToken) frag.appendChild(document.createElement('wbr'));
+            const span = document.createElement('span');
+            span.className = 'mm-tok';
+            span.textContent = text;
+            frag.appendChild(span);
+            tokens.push(span);
+            lastWasToken = true;
+        };
+
+        for (let i = 0; i < chars.length; i++) {
+            const ch = chars[i];
+            if (/\s/.test(ch)) {
+                if (pendingOpen) {
+                    appendToken(pendingOpen);
+                    pendingOpen = '';
+                }
+                frag.appendChild(document.createTextNode(ch));
+                lastWasToken = false;
+                continue;
+            }
+            if (MM_OPEN_PUNCT.has(ch)) {
+                pendingOpen += ch;
+                continue;
+            }
+            if (MM_CLOSE_PUNCT.has(ch)) {
+                if (lastWasToken && tokens.length > 0 && !pendingOpen) {
+                    tokens[tokens.length - 1].textContent += ch;
+                } else {
+                    pendingOpen += ch;
+                }
+                continue;
+            }
+            if (MM_WORD_CHAR.test(ch)) {
+                let word = ch;
+                while (i + 1 < chars.length && MM_WORD_CHAR.test(chars[i + 1])) {
+                    word += chars[++i];
+                }
+                appendToken(pendingOpen + word);
+                pendingOpen = '';
+                continue;
+            }
+            appendToken(pendingOpen + ch);
+            pendingOpen = '';
+        }
+
+        if (pendingOpen) {
+            appendToken(pendingOpen);
+        }
+    }
+
+    el.replaceChildren(frag);
+    return tokens;
+}
+
+function revertRevealTokens() {
+    ['reveal-zh', 'reveal-en'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (el.dataset.rawText !== undefined) {
+            el.textContent = el.dataset.rawText;
+        }
+        gsap.set(el, { clearProps: 'transform,transformOrigin' });
+    });
+}
+
+function resetBookContextState() {
+    if (contextTimeline) {
+        contextTimeline.kill();
+        contextTimeline = null;
+    }
+    isContextAnimating = false;
+    const view = document.getElementById('quote-reveal-view');
+    if (view) view.classList.remove('context-open', 'context-transitioning');
+    revertRevealTokens();
+
+    const clearIds = [
+        'reveal-number', 'reveal-zh', 'reveal-en',
+        'reveal-buttons-web', 'reveal-top-nav',
+        'reveal-context-back', 'reveal-book-divider',
+        'reveal-book-body', 'reveal-context-footer'
+    ];
+    clearIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) gsap.set(el, { clearProps: 'opacity,transform,transformOrigin,position,left,top,width,margin,pointerEvents,zIndex' });
+    });
+    const bodyEl = document.getElementById('reveal-book-body');
+    if (bodyEl) {
+        const bodyParas = bodyEl.querySelectorAll('p');
+        if (bodyParas.length) gsap.set(bodyParas, { clearProps: 'opacity,transform' });
+    }
+    const footerEl = document.getElementById('reveal-context-footer');
+    if (footerEl) {
+        const footerLogo = footerEl.querySelector('.book-footer-logo');
+        if (footerLogo) footerLogo.style.visibility = '';
+        const footerBtn = footerEl.querySelector('.primary-btn');
+        if (footerBtn) gsap.set(footerBtn, { clearProps: 'opacity,transform' });
+    }
+    const logo = document.getElementById('logo');
+    if (logo) {
+        logo.classList.remove('logo-docked-hidden');
+        gsap.set(logo, { clearProps: 'transform' });
+    }
+    const scrollEl = document.getElementById('reveal-scroll');
+    if (scrollEl) scrollEl.scrollTop = 0;
+}
+
+function captureTokenMetrics(groups) {
+    const out = {};
+    Object.keys(groups).forEach(key => {
+        out[key] = groups[key].map(el => ({
+            el,
+            rect: el.getBoundingClientRect(),
+            fs: parseFloat(getComputedStyle(el).fontSize) || 16
+        }));
+    });
+    return out;
+}
+
+function addMagicMoveToTimeline(tl, firstGroups, lastGroups, order, duration, ease) {
+    order.forEach((key, idx) => {
+        const first = firstGroups[key];
+        const last = lastGroups[key];
+        if (!first || !last || !first.length) return;
+        const groupStart = idx * 0.02;
+        // 同一區塊內所有 token 必須完全同步起跑與緩動，同行字詞才不會在途中拉開或碰撞
+        for (let i = 0; i < first.length; i++) {
+            const f = first[i];
+            const l = last[i];
+            const scale = f.fs / l.fs;
+            const dx = f.rect.left - l.rect.left;
+            const dy = f.rect.top - l.rect.top;
+            tl.fromTo(f.el,
+                { x: dx, y: dy, scale, transformOrigin: 'left top' },
+                { x: 0, y: 0, scale: 1, duration, ease, force3D: true, clearProps: 'transform,transformOrigin' },
+                groupStart
+            );
+        }
+    });
+}
+
 window.showBookContext = async function() {
+    const view = document.getElementById('quote-reveal-view');
+    if (!view || isContextAnimating || view.classList.contains('context-open')) return;
     const q = finalQuizResult && finalQuizResult.quote;
     if (!q) return;
+
+    isContextAnimating = true;
     if (!bookData) bookData = await fetch('data/book.json').then(r => r.json()).catch(() => null);
     const paras = (bookData && bookData[q.number]) || ['這句的脈絡暫時讀不到，晚點再試試。'];
 
-    document.getElementById('book-number').textContent = `#${q.number}`;
-    document.getElementById('book-quote').textContent = q.textCN || '';
-    document.getElementById('book-en').textContent = q.textEN || '';
-    document.getElementById('book-body').replaceChildren(...paras.map(text => {
+    const numEl = document.getElementById('reveal-number');
+    const zhEl = document.getElementById('reveal-zh');
+    const enEl = document.getElementById('reveal-en');
+    const buttonsWeb = document.getElementById('reveal-buttons-web');
+    const topNav = document.getElementById('reveal-top-nav');
+    const backBtn = document.getElementById('reveal-context-back');
+    const divider = document.getElementById('reveal-book-divider');
+    const bodyEl = document.getElementById('reveal-book-body');
+    const footerEl = document.getElementById('reveal-context-footer');
+    const footerLogo = footerEl ? footerEl.querySelector('.book-footer-logo') : null;
+    const footerBtn = footerEl ? footerEl.querySelector('.primary-btn') : null;
+    const scrollEl = document.getElementById('reveal-scroll');
+    const logo = document.getElementById('logo');
+
+    bodyEl.replaceChildren(...paras.map(text => {
         const p = document.createElement('p');
         p.textContent = text;
         return p;
     }));
-    document.getElementById('book-scroll').scrollTop = 0;
-    showView('book-context-view');
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        view.classList.add('context-open');
+        if (scrollEl) scrollEl.scrollTop = 0;
+        if (footerLogo) footerLogo.style.visibility = '';
+        if (logo) logo.classList.add('logo-docked-hidden');
+        isContextAnimating = false;
+        return;
+    }
+
+    const buttonsRect = buttonsWeb ? buttonsWeb.getBoundingClientRect() : null;
+    if (logo) {
+        logo.classList.remove('logo-docked-hidden', 'hidden');
+        gsap.set(logo, { clearProps: 'transform' });
+    }
+    const logoFirst = logo ? logo.getBoundingClientRect() : null;
+    const zhToks = tokenizeRevealText(zhEl, 'zh');
+    const enToks = tokenizeRevealText(enEl, 'en');
+    const groups = { num: [numEl], zh: zhToks, en: enToks };
+    const firstGroups = captureTokenMetrics(groups);
+
+    const bodyParas = bodyEl.querySelectorAll('p');
+
+    view.classList.add('context-open', 'context-transitioning');
+    if (scrollEl) scrollEl.scrollTop = 0;
+
+    // 先量測 footerLogo 靜止位置（在任何 footer 子元素套用 transform 前）
+    const logoLast = footerLogo ? footerLogo.getBoundingClientRect() : null;
+
+    if (buttonsWeb && buttonsRect) {
+        gsap.set(buttonsWeb, {
+            position: 'fixed',
+            left: buttonsRect.left + 'px',
+            top: buttonsRect.top + 'px',
+            width: buttonsRect.width + 'px',
+            margin: 0,
+            pointerEvents: 'none',
+            zIndex: 15
+        });
+    }
+    if (topNav) gsap.set(topNav, { pointerEvents: 'none' });
+
+    // 進場內容先藏起來，等標題減速就位時交疊登場；footer 本體與背景不隱藏，由全域 #logo 滑進右下角空位
+    gsap.set(backBtn, { opacity: 0, x: -6 });
+    gsap.set(divider, { scaleX: 0, opacity: 1 });
+    gsap.set(bodyParas, { opacity: 0, y: 12 });
+    if (footerLogo) footerLogo.style.visibility = 'hidden';
+    if (footerBtn) gsap.set(footerBtn, { opacity: 0, y: 8 });
+
+    const lastGroups = captureTokenMetrics(groups);
+
+    contextTimeline = gsap.timeline({
+        onComplete: () => {
+            view.classList.remove('context-transitioning');
+            // 同步原子交接：footer 內 logo 顯現的同一刻藏起全域 #logo（visibility 不觸發 opacity transition）
+            if (footerLogo) footerLogo.style.visibility = '';
+            if (logo) {
+                logo.classList.add('logo-docked-hidden');
+                gsap.set(logo, { clearProps: 'transform' });
+            }
+            if (buttonsWeb) gsap.set(buttonsWeb, { clearProps: 'opacity,transform,position,left,top,width,margin,pointerEvents,zIndex' });
+            if (topNav) gsap.set(topNav, { clearProps: 'opacity,transform,pointerEvents' });
+            gsap.set([backBtn, divider, numEl], { clearProps: 'opacity,transform,transformOrigin' });
+            if (footerBtn) gsap.set(footerBtn, { clearProps: 'opacity,transform' });
+            if (bodyParas.length) gsap.set(bodyParas, { clearProps: 'opacity,transform' });
+            revertRevealTokens();
+            contextTimeline = null;
+            isContextAnimating = false;
+        }
+    });
+
+    if (buttonsWeb) contextTimeline.to(buttonsWeb, { opacity: 0, y: 8, duration: 0.2, ease: 'power2.out' }, 0);
+    if (topNav) contextTimeline.to(topNav, { opacity: 0, y: -6, duration: 0.2, ease: 'power2.out' }, 0);
+
+    addMagicMoveToTimeline(contextTimeline, firstGroups, lastGroups, ['num', 'zh', 'en'], 0.68, 'power3.out');
+
+    if (logo && logoFirst && logoLast) {
+        const logoDx = logoLast.left - logoFirst.left;
+        const logoDy = logoLast.top - logoFirst.top;
+        contextTimeline.fromTo(logo,
+            { x: 0, y: 0, xPercent: -50 },
+            { x: logoDx, y: logoDy, xPercent: -50, duration: 0.68, ease: 'power3.out', force3D: true },
+            0
+        );
+    }
+
+    contextTimeline
+        .to(backBtn, { opacity: 1, x: 0, duration: 0.34, ease: 'power2.out' }, 0.26)
+        .to(divider, { scaleX: 1, duration: 0.5, ease: 'power3.out' }, 0.28)
+        .to(bodyParas, { opacity: 1, y: 0, duration: 0.46, stagger: 0.06, ease: 'power2.out' }, 0.36);
+    if (footerBtn) {
+        contextTimeline.to(footerBtn, { opacity: 1, y: 0, duration: 0.36, ease: 'power2.out' }, 0.38);
+    }
+};
+
+window.closeBookContext = function() {
+    const view = document.getElementById('quote-reveal-view');
+    if (!view || isContextAnimating || !view.classList.contains('context-open')) return;
+
+    const numEl = document.getElementById('reveal-number');
+    const zhEl = document.getElementById('reveal-zh');
+    const enEl = document.getElementById('reveal-en');
+    const buttonsWeb = document.getElementById('reveal-buttons-web');
+    const topNav = document.getElementById('reveal-top-nav');
+    const backBtn = document.getElementById('reveal-context-back');
+    const divider = document.getElementById('reveal-book-divider');
+    const bodyEl = document.getElementById('reveal-book-body');
+    const footerEl = document.getElementById('reveal-context-footer');
+    const footerLogo = footerEl ? footerEl.querySelector('.book-footer-logo') : null;
+    const footerBtn = footerEl ? footerEl.querySelector('.primary-btn') : null;
+    const scrollEl = document.getElementById('reveal-scroll');
+    const logo = document.getElementById('logo');
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        view.classList.remove('context-open');
+        if (scrollEl) scrollEl.scrollTop = 0;
+        if (footerLogo) footerLogo.style.visibility = '';
+        if (logo) logo.classList.remove('logo-docked-hidden', 'hidden');
+        return;
+    }
+
+    isContextAnimating = true;
+
+    // 階段 A：快速收掉脈絡內文與儲存按鈕並同步回捲頂端（footerLogo 保持 100% 實色不閃爍）
+    const exitTargets = [backBtn, divider, bodyEl, footerBtn].filter(Boolean);
+    const exitTl = gsap.timeline({
+        onComplete: () => {
+            const logoFrom = footerLogo ? footerLogo.getBoundingClientRect() : null;
+            const zhToks = tokenizeRevealText(zhEl, 'zh');
+            const enToks = tokenizeRevealText(enEl, 'en');
+            const groups = { num: [numEl], zh: zhToks, en: enToks };
+            const firstGroups = captureTokenMetrics(groups);
+
+            view.classList.remove('context-open');
+            view.classList.add('context-transitioning');
+            if (scrollEl) scrollEl.scrollTop = 0;
+
+            gsap.set(exitTargets, { clearProps: 'opacity,transform' });
+            if (footerLogo) footerLogo.style.visibility = '';
+            const bodyParas = bodyEl.querySelectorAll('p');
+            if (bodyParas.length) gsap.set(bodyParas, { clearProps: 'opacity,transform' });
+
+            let logoTo = null;
+            if (logo) {
+                logo.classList.remove('logo-docked-hidden', 'hidden');
+                gsap.set(logo, { clearProps: 'transform' });
+                logoTo = logo.getBoundingClientRect();
+            }
+
+            if (topNav) gsap.set(topNav, { opacity: 0, y: -6 });
+            if (buttonsWeb) gsap.set(buttonsWeb, { opacity: 0, y: 8 });
+
+            const lastGroups = captureTokenMetrics(groups);
+
+            // 階段 B：由下而上（en → zh → num）流暢飛回置中位置，同時 #logo 由右下無縫滑回底部中央
+            contextTimeline = gsap.timeline({
+                onComplete: () => {
+                    view.classList.remove('context-transitioning');
+                    if (topNav) gsap.set(topNav, { clearProps: 'opacity,transform,pointerEvents' });
+                    if (buttonsWeb) gsap.set(buttonsWeb, { clearProps: 'opacity,transform,pointerEvents' });
+                    gsap.set(numEl, { clearProps: 'transform,transformOrigin' });
+                    revertRevealTokens();
+                    contextTimeline = null;
+                    isContextAnimating = false;
+                }
+            });
+
+            addMagicMoveToTimeline(contextTimeline, firstGroups, lastGroups, ['en', 'zh', 'num'], 0.64, 'power3.out');
+
+            if (logo && logoFrom && logoTo) {
+                const logoStartDx = logoFrom.left - logoTo.left;
+                const logoStartDy = logoFrom.top - logoTo.top;
+                contextTimeline.fromTo(logo,
+                    { x: logoStartDx, y: logoStartDy, xPercent: -50 },
+                    { x: 0, y: 0, xPercent: -50, duration: 0.64, ease: 'power3.out', force3D: true, clearProps: 'transform' },
+                    0
+                );
+            }
+
+            if (topNav) contextTimeline.to(topNav, { opacity: 1, y: 0, duration: 0.34, ease: 'power2.out' }, 0.30);
+            if (buttonsWeb) contextTimeline.to(buttonsWeb, { opacity: 1, y: 0, duration: 0.34, ease: 'power2.out' }, 0.30);
+        }
+    });
+
+    contextTimeline = exitTl;
+    exitTl.to(exitTargets, { opacity: 0, duration: 0.16, ease: 'power2.out' }, 0);
+    if (scrollEl && scrollEl.scrollTop > 2) {
+        exitTl.to(scrollEl, { scrollTop: 0, duration: 0.16, ease: 'power2.out' }, 0);
+    }
 };
 
 // 儲存雞湯：開新分頁到 card.html（存成圖片 / 長按存相簿），原本這頁留著可以回來
@@ -2099,10 +2640,38 @@ function toBase64Url(str) {
     return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-// 進入網站瀏覽（Explore 按鈕）
+// 記錄從哪個雞湯畫面進入「查看專案」，方便返回原本的雞湯頁
+let infoReturnView = null;
+
+function updateInfoBackButton() {
+    const backBtn = document.getElementById('info-back-btn');
+    if (backBtn) backBtn.style.display = 'inline-flex';
+}
+
+// 進入網站瀏覽（Explore / 查看專案按鈕）
 window.goToWebsite = function() {
+    const active = document.querySelector('.view-container.active');
+    if (active && (active.id === 'quote-reveal-view' || active.id === 'chat-result-view')) {
+        infoReturnView = active.id;
+    } else if (finalQuizResult && finalQuizResult.quote) {
+        infoReturnView = 'quote-reveal-view';
+    } else {
+        infoReturnView = null;
+    }
+    updateInfoBackButton();
     showView('info-website-view');
     switchInfoTab('about');
+};
+
+// 從查看專案返回原本的雞湯畫面
+window.goBackFromWebsite = function() {
+    if (infoReturnView) {
+        const target = infoReturnView;
+        infoReturnView = null;
+        showView(target);
+    } else {
+        restart();
+    }
 };
 
 // 舊入口：保留為 Website 動作的別名，避免其他地方呼叫時壞掉
@@ -2120,6 +2689,60 @@ async function loadQuestions() {
 }
 
 // 載入 About 與 Research 資訊資料
+let infoLang = 'zh';
+let infoResearchEn = null;
+
+function applyInfoLang(lang, animate = false) {
+    infoLang = lang === 'en' ? 'en' : 'zh';
+    const infoView = document.getElementById('info-website-view');
+    if (!infoView) return;
+
+    infoView.classList.toggle('info-lang-en', infoLang === 'en');
+
+    // 更新切換按鈕高亮狀態
+    document.querySelectorAll('#info-lang-btn [data-lang-opt]').forEach(opt => {
+        opt.classList.toggle('active', opt.dataset.langOpt === infoLang);
+    });
+
+    const backBtn = document.getElementById('info-back-btn');
+    if (backBtn) {
+        const label = infoLang === 'en' ? 'Back to quote' : '返回雞湯';
+        backBtn.setAttribute('aria-label', label);
+        backBtn.setAttribute('title', label);
+    }
+
+    // 僅更新 #info-website-view 內的文字，完全不碰全站 <html lang> 或其他頁面
+    infoView.querySelectorAll('[data-info-i18n]').forEach(el => {
+        if (el.dataset.zhOrig === undefined) el.dataset.zhOrig = el.textContent;
+        const key = el.dataset.infoI18n;
+        el.textContent = (infoLang === 'en' && infoResearchEn && infoResearchEn[key])
+            ? infoResearchEn[key]
+            : el.dataset.zhOrig;
+    });
+
+    infoView.querySelectorAll('[data-info-i18n-html]').forEach(el => {
+        if (el.dataset.zhOrig === undefined) el.dataset.zhOrig = el.innerHTML;
+        const key = el.dataset.infoI18nHtml;
+        el.innerHTML = (infoLang === 'en' && infoResearchEn && infoResearchEn[key])
+            ? infoResearchEn[key]
+            : el.dataset.zhOrig;
+    });
+
+    if (animate) {
+        const activePane = infoView.querySelector('.info-pane:not(.hidden)');
+        if (activePane) {
+            gsap.fromTo(activePane,
+                { opacity: 0 },
+                { opacity: 1, duration: 0.22, ease: 'power2.out', clearProps: 'opacity' }
+            );
+        }
+    }
+}
+
+window.toggleInfoLang = function() {
+    applyInfoLang(infoLang === 'zh' ? 'en' : 'zh', true);
+};
+
 async function loadInfoData() {
     try {
         const response = await fetch('data/info.json');
@@ -2132,6 +2755,10 @@ async function loadInfoData() {
         // About 英文
         const aboutEnHtml = data.about.en.map(text => `<p>${text}</p>`).join('');
         document.getElementById('about-en').innerHTML = aboutEnHtml;
+
+        // Research 英文翻譯字典（僅用於「查看專案」頁面切換）
+        infoResearchEn = data.researchI18n?.en || null;
+        applyInfoLang(infoLang, false);
 
     } catch (error) {
         console.error('載入資訊資料失敗:', error);
@@ -2147,7 +2774,9 @@ let lastChatMessage = ''; // 儲存最後一次輸入的文字
 function snapToneIdx(v) { return Math.round(Number(v ?? 50) / 25); }
 
 // API 端點：Vercel 上用相對路徑；本機、區網 IP（手機連電腦測）沒有 API，打線上那份
-const API_URL = location.hostname.endsWith('.vercel.app') ? '/api/chat' : 'https://chicken-soup-quote.vercel.app/api/chat';
+const PROD_ORIGIN = 'https://thekingofchickensoup.vercel.app';
+const API_URL = location.hostname.endsWith('.vercel.app') ? '/api/chat' : `${PROD_ORIGIN}/api/chat`;
+const SEND_CARD_URL = location.hostname.endsWith('.vercel.app') ? '/api/send-card' : `${PROD_ORIGIN}/api/send-card`;
 
 // 顯示結果頁面
 function showChatResult() {
@@ -2168,10 +2797,12 @@ function showChatResult() {
     if (ctxEl)  { ctxEl.textContent = ''; ctxEl.style.display = 'none'; }
 
     if (CONFIG.useNFC) {
-        hintEl.style.opacity = '0.5';
+        hintEl.style.opacity = '';
+        hintEl.style.color = 'var(--gray-3)';
         hintEl.textContent = '掃描裝置以解讀這句雞湯';
     } else {
-        hintEl.style.opacity = '1';
+        hintEl.style.opacity = '';
+        hintEl.style.color = '';
         hintEl.innerHTML = '<button class="primary-btn" onclick="this.disabled=true; revealChatQuote()">解讀這句雞湯</button>';
     }
     hintEl.style.display = '';
@@ -2210,6 +2841,33 @@ function showChatResult() {
 
 // 開始 loading 動畫（持續循環直到 API 回應）
 let loadingTimeline = null;
+let chatRequestSeq = 0;
+let activeChatController = null;
+
+function cancelActiveChat() {
+    chatRequestSeq++;
+    if (activeChatController) {
+        try { activeChatController.abort(); } catch (e) {}
+        activeChatController = null;
+    }
+    stopLoadingAnim();
+    const retrySec = document.getElementById('chat-retry-section');
+    if (retrySec) retrySec.style.display = 'none';
+    const loadingNav = document.getElementById('chat-loading-nav');
+    if (loadingNav) loadingNav.style.display = 'none';
+    document.querySelectorAll('.chat-msg .chat-thinking-text').forEach(t => {
+        const m = t.closest('.chat-msg');
+        if (m) m.remove();
+    });
+    const wrapper = document.getElementById('chat-input-wrapper');
+    if (wrapper) {
+        wrapper.classList.remove('is-disabled');
+        wrapper.style.opacity = '';
+        wrapper.style.pointerEvents = '';
+    }
+    const input = document.getElementById('chat-input');
+    if (input) input.disabled = false;
+}
 
 function startLoadingAnim(phrases) {
     const zhEl = document.getElementById('chat-loading-zh');
@@ -2287,7 +2945,10 @@ window.initChatView = function() {
     const wrapper = document.getElementById('chat-input-wrapper');
     if (wrapper) {
         wrapper.style.display = '';
-        gsap.set(wrapper, { opacity: 1, y: 0, pointerEvents: 'auto' });
+        wrapper.classList.remove('is-disabled');
+        wrapper.style.opacity = '';
+        wrapper.style.pointerEvents = '';
+        gsap.set(wrapper, { y: 0 });
     }
     const input = document.getElementById('chat-input');
     if (input) { input.disabled = false; input.value = ''; }
@@ -2424,8 +3085,12 @@ async function fetchChatResult(text) {
         }
     });
 
+    if (activeChatController) {
+        try { activeChatController.abort(); } catch (e) {}
+    }
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30000);
+    activeChatController = controller;
+    const timeoutId = setTimeout(() => controller.abort(), 35000);
     try {
         const response = await fetch(API_URL, {
             method: 'POST',
@@ -2439,12 +3104,17 @@ async function fetchChatResult(text) {
                 length: Number(length),
             })
         });
+        const rawText = await response.text();
+        let result;
+        try {
+            result = JSON.parse(rawText);
+        } catch {
+            result = { error: `HTTP ${response.status}: ${rawText.slice(0, 120)}` };
+        }
+        return { ok: response.ok, status: response.status, result };
+    } finally {
         clearTimeout(timeoutId);
-        const result = await response.json();
-        return { ok: response.ok, result };
-    } catch (err) {
-        clearTimeout(timeoutId);
-        throw err;
+        if (activeChatController === controller) activeChatController = null;
     }
 }
 
@@ -2479,6 +3149,8 @@ window.submitChat = async function() {
     if (!text) return;
     lastChatMessage = text;
 
+    const mySeq = ++chatRequestSeq;
+
     const hint = document.getElementById('chat-retry-hint');
     if (hint) hint.style.display = 'none';
 
@@ -2487,29 +3159,36 @@ window.submitChat = async function() {
     // 來回 5+ 次後 slide up「對話卡住了？」提示
     maybeShowStuckHint();
 
-    // 2. 清空輸入框（保留可見但停用、50% 不透明）
+    // 2. 清空輸入框（保留可見但停用，切換實色灰狀態）
     input.value = '';
     input.style.height = 'auto';
     input.disabled = true;
     const wrapper = document.getElementById('chat-input-wrapper');
     if (wrapper) {
-        gsap.to(wrapper, { opacity: 0.5, pointerEvents: 'none', duration: 0.35, ease: 'power2.out' });
+        wrapper.classList.add('is-disabled');
+        wrapper.style.opacity = '';
+        wrapper.style.pointerEvents = '';
     }
 
-    // 3. 同時開始 API 呼叫
+    // 3. 同時開始 API 呼叫（先接 .catch 防止 thinking 期間取消對話 abort 冒出 Unhandled Rejection）
     const apiPromise = fetchChatResult(text);
+    apiPromise.catch(() => {});
 
     // 4. 學徒 thinking：avatar 旁邊用打字機把思考句依序打出
     await sleep(350);
+    if (mySeq !== chatRequestSeq) return;
     const thinkingEl = appendChatThinking();
     const thoughts = buildThinkingScript(text);
     for (let i = 0; i < thoughts.length; i++) {
         await typewriteTo(thinkingEl, thoughts[i], 55);
+        if (mySeq !== chatRequestSeq) return;
         if (i < thoughts.length - 1) {
             await sleep(250);
+            if (mySeq !== chatRequestSeq) return;
             thinkingEl.textContent = '';
         } else {
             await sleep(200);
+            if (mySeq !== chatRequestSeq) return;
         }
     }
 
@@ -2518,7 +3197,11 @@ window.submitChat = async function() {
     const replyAsApprenticeBubble = (content) => {
         if (thinkingMsg) thinkingMsg.remove();
         appendChatMessage('apprentice', content);
-        if (wrapper) gsap.to(wrapper, { opacity: 1, pointerEvents: 'auto', duration: 0.35, ease: 'power2.out' });
+        if (wrapper) {
+            wrapper.classList.remove('is-disabled');
+            wrapper.style.opacity = '';
+            wrapper.style.pointerEvents = '';
+        }
         const inputEl = document.getElementById('chat-input');
         if (inputEl) {
             inputEl.disabled = false;
@@ -2527,9 +3210,9 @@ window.submitChat = async function() {
             inputEl.focus();
         }
     };
-    const goRetryView = () => {
+    const goRetryView = (isQuota = false) => {
         showView('chat-loading-view');
-        showRetryPrompt();
+        showRetryPrompt(isQuota);
     };
 
     // 6. 在 chat-view 等 API 回來再決定 view（亂打的情況不會閃過 loading view）
@@ -2537,16 +3220,18 @@ window.submitChat = async function() {
     let apiData = null;
     let apiErr = null;
     try { apiData = await apiPromise; } catch (err) { apiErr = err; }
+    if (mySeq !== chatRequestSeq) return;
 
     if (apiErr) {
         console.error('Fetch error:', apiErr);
-        goRetryView();
+        goRetryView(false);
         return;
     }
-    const { ok, result } = apiData;
+    const { ok, status, result } = apiData;
     if (!ok || result.error) {
         console.error('API error:', result.error, 'detail:', result.detail);
-        goRetryView();
+        const isQuota = status === 429 || result.code === 'QUOTA_EXCEEDED' || /429|RESOURCE_EXHAUSTED|quota/i.test(result.error || '');
+        goRetryView(isQuota);
         return;
     }
     if (!result.valid) {
@@ -2555,40 +3240,110 @@ window.submitChat = async function() {
         return;
     }
     // valid:true：到這一步才切到 loading view，至少顯示 1.2 秒讓「雞湯生成中」露臉
+    const retrySec = document.getElementById('chat-retry-section');
+    if (retrySec) retrySec.style.display = 'none';
+    const loadingNav = document.getElementById('chat-loading-nav');
+    if (loadingNav) loadingNav.style.display = 'none';
     showView('chat-loading-view');
     startLoadingAnim();
     await sleep(1200);
+    if (mySeq !== chatRequestSeq) return;
     stopLoadingAnim();
     chatAIResult = result;
     showChatResult();
 };
 
-// 顯示重試提示（在 loading 頁面）
-function showRetryPrompt() {
+// 顯示重試提示（在 loading 頁面；區分免費額度用完與一般逾時錯誤）
+function showRetryPrompt(isQuota = false) {
     stopLoadingAnim();
     const zhEl = document.getElementById('chat-loading-zh');
     const enEl = document.getElementById('chat-loading-en');
-    zhEl.textContent = '雞湯熬太久了';
-    if (enEl) enEl.textContent = '';
-    document.getElementById('chat-retry-section').style.display = '';
+    const descEl = document.getElementById('chat-retry-desc');
+    const retrySec = document.getElementById('chat-retry-section');
+    const loadingNav = document.getElementById('chat-loading-nav');
+    if (isQuota) {
+        zhEl.textContent = '雞湯學徒今天熬太多鍋累了';
+        if (descEl) descEl.textContent = '今天的免費 AI 額度剛好用完，先改喝一碗雞湯王親自熬的吧！';
+    } else {
+        zhEl.textContent = '雞湯熬太久了';
+        if (descEl) descEl.textContent = '雞湯學徒剛剛分心了，可以再試一次，或先改喝雞湯王的鍋子。';
+    }
+    if (enEl) {
+        enEl.textContent = '';
+        enEl.style.display = 'none';
+    }
+    if (retrySec) retrySec.style.display = '';
+    if (loadingNav) loadingNav.style.display = 'flex';
 }
 
-// 重試上一次的輸入
-window.retryLastChat = function() {
-    document.getElementById('chat-retry-section').style.display = 'none';
-    document.getElementById('chat-input').value = lastChatMessage;
-    submitChat();
+// 學徒額度滿了或出錯時，一鍵切去雞湯王的鍋子（使用既有問答結果）
+window.switchToKingPotFromError = function() {
+    cancelActiveChat();
+    calculateAndShowTranslation();
+};
+
+// 重試上一次的輸入：留在 loading 畫面直接打 API（不重複新增泡泡、不再空等打字機）
+window.retryLastChat = async function() {
+    if (!lastChatMessage) {
+        goBackToChat();
+        return;
+    }
+    const retrySec = document.getElementById('chat-retry-section');
+    const loadingNav = document.getElementById('chat-loading-nav');
+    if (retrySec) retrySec.style.display = 'none';
+    if (loadingNav) loadingNav.style.display = 'none';
+
+    const mySeq = ++chatRequestSeq;
+    startLoadingAnim();
+
+    let apiData = null;
+    let apiErr = null;
+    try {
+        apiData = await fetchChatResult(lastChatMessage);
+    } catch (err) {
+        apiErr = err;
+    }
+    if (mySeq !== chatRequestSeq) return;
+
+    if (apiErr) {
+        console.error('Retry fetch error:', apiErr);
+        showRetryPrompt(false);
+        return;
+    }
+    const { ok, status, result } = apiData;
+    if (!ok || result.error) {
+        console.error('Retry API error:', result.error, 'detail:', result.detail);
+        const isQuota = status === 429 || result.code === 'QUOTA_EXCEEDED' || /429|RESOURCE_EXHAUSTED|quota/i.test(result.error || '');
+        showRetryPrompt(isQuota);
+        return;
+    }
+    if (!result.valid) {
+        stopLoadingAnim();
+        goBackToChat();
+        appendChatMessage('apprentice', result.retry_message || '可以再多說一點嗎？');
+        return;
+    }
+    stopLoadingAnim();
+    chatAIResult = result;
+    showChatResult();
 };
 
 // 從「熬太久」回到對話（保留所有現有訊息，讓觀眾用不同說法再試）
 window.goBackToChat = function() {
-    document.getElementById('chat-retry-section').style.display = 'none';
+    const retrySec = document.getElementById('chat-retry-section');
+    if (retrySec) retrySec.style.display = 'none';
+    const loadingNav = document.getElementById('chat-loading-nav');
+    if (loadingNav) loadingNav.style.display = 'none';
     // 把學徒的 thinking 泡泡（如果還掛著）清掉
     const thinkingMsgs = document.querySelectorAll('.chat-msg .chat-thinking-text');
     thinkingMsgs.forEach(t => { const m = t.closest('.chat-msg'); if (m) m.remove(); });
     // 重啟輸入框
     const wrapper = document.getElementById('chat-input-wrapper');
-    if (wrapper) gsap.to(wrapper, { opacity: 1, pointerEvents: 'auto', duration: 0.35, ease: 'power2.out' });
+    if (wrapper) {
+        wrapper.classList.remove('is-disabled');
+        wrapper.style.opacity = '';
+        wrapper.style.pointerEvents = '';
+    }
     const input = document.getElementById('chat-input');
     if (input) {
         input.disabled = false;
@@ -2631,7 +3386,7 @@ window.revealChatQuote = function() {
             ctxEl.textContent = reasoning;
             ctxEl.style.display = '';
             gsap.fromTo(ctxEl, { opacity: 0, y: 10 },
-                { opacity: 0.7, y: 0, duration: 0.6, delay: 0.3, ease: 'power2.out' });
+                { opacity: 1, y: 0, duration: 0.6, delay: 0.3, ease: 'power2.out' });
         }
 
         // 右下角 dock：初始只露「開始客製化」按鈕
@@ -2702,6 +3457,23 @@ const SAVE_RATIOS = {
 };
 const SAVE_DEFAULTS = { ratio: '4:5', bg: '#f2f2f2', text: '#000000', border: '#000000', noBorder: true };
 
+function blendHex(hexA, hexB, ratio) {
+    const parse = h => {
+        const clean = (h || '#000000').replace('#', '');
+        return [
+            parseInt(clean.slice(0, 2), 16) || 0,
+            parseInt(clean.slice(2, 4), 16) || 0,
+            parseInt(clean.slice(4, 6), 16) || 0,
+        ];
+    };
+    const [r1, g1, b1] = parse(hexA);
+    const [r2, g2, b2] = parse(hexB);
+    const toHex = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+    return '#' + toHex(r1 * ratio + r2 * (1 - ratio))
+               + toHex(g1 * ratio + g2 * (1 - ratio))
+               + toHex(b1 * ratio + b2 * (1 - ratio));
+}
+
 function applySaveCardStyle() {
     const ratio = document.querySelector('input[name="save-ratio"]:checked')?.value || '4:5';
     const bg = document.getElementById('save-bg-color').value;
@@ -2725,6 +3497,10 @@ function applySaveCardStyle() {
     card.style.border = noBorder ? 'none' : `2px solid ${borderColor}`;
     card.style.transform = `scale(${scale})`;
     card.style.transformOrigin = 'center';
+
+    // 副標英文用實際混色后的實色（等同 75% 文字色 + 25% 底色），不用 opacity
+    const enEl = document.getElementById('save-card-text-en');
+    if (enEl) enEl.style.color = blendHex(textColor, bg, 0.75);
 
     // logo 反色：淺底用黑 logo，深底用白 logo
     const logo = document.getElementById('save-card-logo');
@@ -2803,7 +3579,7 @@ window.sendSaveCard = async function() {
 
         statusEl.textContent = '寄送中...';
 
-        const resp = await fetch('/api/send-card', {
+        const resp = await fetch(SEND_CARD_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -2880,7 +3656,8 @@ window.shareCardViaNFC = function () {
 
     const b64 = toBase64Url(JSON.stringify(payload));
 
-    const origin = location.origin.includes('http') ? location.origin : 'https://chicken-soup-quote.vercel.app';
+    const isLocalOrigin = location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+    const origin = isLocalOrigin ? PROD_ORIGIN : location.origin;
     const url = `${origin}/card.html#d=${b64}`;
 
     console.log('[shareCardViaNFC] URL 長度:', url.length, 'URL:', url);
@@ -2938,6 +3715,9 @@ window.goBackToFork = function() {
     chatAIResult = null;
     finalQuizResult = null;
     window.finalQuizResult = null;
+    infoReturnView = null;
+    resetBookContextState();
+    cancelActiveChat();
     lastChatMessage = '';
     const chatInput = document.getElementById('chat-input');
     if (chatInput) { chatInput.value = ''; chatInput.style.height = 'auto'; }
@@ -3329,12 +4109,110 @@ document.addEventListener('DOMContentLoaded', async () => {
         console.error('錯誤：nfcManager 未定義！');
     }
 
-    // 首頁動畫
-    startHomeAnimation();
+    // 無框文字按鈕：建立 hover 筆畫繪製膠囊 SVG
+    initDrawnCapsules();
+
+    // 首頁動畫（等字體載完再量寬高，避免先量到備援字體寬度導致打完偏左；最多等 600ms 不卡開屏）
+    const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
+    Promise.race([fontsReady, sleep(600)]).then(() => startHomeAnimation());
 });
+
+// 無框文字按鈕的筆畫繪製膠囊框（SVG pathLength=1 + stroke-dashoffset）
+function initDrawnCapsules() {
+    const targets = document.querySelectorAll('.hover-underline');
+    const syncMap = new WeakMap();
+    const ro = typeof ResizeObserver === 'function'
+        ? new ResizeObserver(entries => {
+            entries.forEach(entry => {
+                const fn = syncMap.get(entry.target);
+                if (fn) fn();
+            });
+        })
+        : null;
+
+    targets.forEach(el => {
+        if (el.dataset.capsuleInit === '1') return;
+        el.dataset.capsuleInit = '1';
+
+        const padX = 14;
+        const sw = 1;
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.classList.add('capsule-draw-svg');
+        svg.setAttribute('aria-hidden', 'true');
+
+        const fillRect = document.createElementNS(svgNS, 'rect');
+        fillRect.classList.add('capsule-draw-fill');
+        svg.appendChild(fillRect);
+
+        const rect = document.createElementNS(svgNS, 'rect');
+        rect.classList.add('capsule-draw-stroke');
+        rect.setAttribute('pathLength', '1');
+        rect.setAttribute('vector-effect', 'non-scaling-stroke');
+        rect.setAttribute('shape-rendering', 'crispEdges');
+        svg.appendChild(rect);
+        el.appendChild(svg);
+
+        const sync = () => {
+            const ew = el.offsetWidth;
+            const eh = el.offsetHeight;
+            if (!ew || !eh) return;
+            const w = Math.ceil(ew + padX * 2);
+            const h = Math.max(40, Math.ceil(eh + 12));
+            const topOffset = Math.round((h - eh) / 2) + 1;
+            svg.style.left = `-${padX}px`;
+            svg.style.top = `-${topOffset}px`;
+            svg.style.width = `${w}px`;
+            svg.style.height = `${h}px`;
+            svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+            fillRect.setAttribute('x', '0');
+            fillRect.setAttribute('y', '0');
+            fillRect.setAttribute('width', `${w}`);
+            fillRect.setAttribute('height', `${h}`);
+            fillRect.setAttribute('rx', '0');
+            fillRect.setAttribute('ry', '0');
+
+            rect.setAttribute('x', `${sw / 2}`);
+            rect.setAttribute('y', `${sw / 2}`);
+            rect.setAttribute('width', `${Math.max(0, w - sw)}`);
+            rect.setAttribute('height', `${Math.max(0, h - sw)}`);
+            rect.setAttribute('rx', '0');
+            rect.setAttribute('ry', '0');
+            rect.setAttribute('stroke-width', `${sw}`);
+        };
+
+        syncMap.set(el, sync);
+        sync();
+        el.addEventListener('mouseenter', sync);
+        el.addEventListener('focusin', sync);
+        if (ro) ro.observe(el);
+    });
+}
 
 // 首頁打字機動畫（循環）
 let homeTimeline = null;
+
+function measureExactBox(el, txt) {
+    // 用暫時離屏複本量完整文字的實際寬高，不干擾正在打字的畫面
+    const probe = el.cloneNode(false);
+    probe.removeAttribute('id');
+    probe.style.position = 'fixed';
+    probe.style.visibility = 'hidden';
+    probe.style.pointerEvents = 'none';
+    probe.style.minWidth = '0';
+    probe.style.minHeight = '0';
+    probe.style.width = 'auto';
+    probe.style.height = 'auto';
+    probe.textContent = txt;
+    el.parentElement.appendChild(probe);
+    const rect = probe.getBoundingClientRect();
+    probe.remove();
+    el.style.minWidth = Math.ceil(rect.width) + 'px';
+    el.style.minHeight = Math.ceil(rect.height) + 'px';
+    el.style.textAlign = 'left';
+}
 
 function startHomeAnimation() {
     const zhEl = document.getElementById('home-title-zh');
@@ -3345,14 +4223,21 @@ function startHomeAnimation() {
     const zhText = '這個人超會寫雞湯';
     const enText = 'The King of Chicken Soup';
 
+    const syncBoxes = () => {
+        measureExactBox(zhEl, zhText);
+        measureExactBox(enEl, enText);
+    };
+
     // 預先量好最終寬高並鎖住：寬度讓打字機從左打到右，高度避免英文出現時中文被擠上去
-    [[zhEl, zhText], [enEl, enText]].forEach(([el, txt]) => {
-        el.textContent = txt;
-        el.style.minWidth = el.offsetWidth + 'px';
-        el.style.minHeight = el.offsetHeight + 'px';
-        el.style.textAlign = 'left';
-        el.textContent = '';
-    });
+    syncBoxes();
+    zhEl.textContent = '';
+    enEl.textContent = '';
+
+    // 若 CDN 字體稍後才到或視窗縮放，自動重算鎖定寬度，確保文字始終正置中
+    if (document.fonts && document.fonts.addEventListener) {
+        document.fonts.addEventListener('loadingdone', syncBoxes);
+    }
+    window.addEventListener('resize', syncBoxes);
 
     // 初始隱藏 logo
     gsap.set(logo, { opacity: 0 });

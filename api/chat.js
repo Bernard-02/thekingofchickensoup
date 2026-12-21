@@ -36,9 +36,8 @@ module.exports = async function handler(req, res) {
         return res.status(500).json({ error: 'No API keys configured' });
     }
 
-    // Claude 優先；Gemini 作為 Claude 全部失敗時的 backup
-    // （要切回 Gemini 優先就把這行改成 false）
-    const claudeFirst = true;
+    // Gemini 優先（免費額度即可跑）；Claude 僅在有設 ANTHROPIC_API_KEY 且 Gemini 全部失敗時當 backup
+    const claudeFirst = false;
 
     const { userMessage, scores, tone, length, retranslateOnly, existingCN, avoidCN } = req.body;
     if (!userMessage || !userMessage.trim()) {
@@ -73,7 +72,11 @@ module.exports = async function handler(req, res) {
             );
             return res.status(200).json({ textEN: result.trim() });
         } catch (err) {
-            return res.status(502).json({ error: err.message });
+            const isQuota = /429|RESOURCE_EXHAUSTED|quota/i.test(err.message || '');
+            return res.status(isQuota ? 429 : 502).json({
+                error: err.message,
+                code: isQuota ? 'QUOTA_EXCEEDED' : 'UPSTREAM_ERROR'
+            });
         }
     }
 
@@ -290,38 +293,50 @@ ${profile}
 
         return res.status(200).json(result);
     } catch (err) {
-        return res.status(502).json({ error: err.message });
+        const isQuota = /429|RESOURCE_EXHAUSTED|quota/i.test(err.message || '');
+        return res.status(isQuota ? 429 : 502).json({
+            error: err.message,
+            code: isQuota ? 'QUOTA_EXCEEDED' : 'UPSTREAM_ERROR'
+        });
     }
 }
 
-// 呼叫 Gemini API（自動 fallback 不同模型）
+// 呼叫 Gemini API（自動 fallback 不同模型；可在 Vercel 用 GEMINI_MODELS 逗號自訂順序）
 async function callGemini(apiKeys, userText, systemText, jsonMode = false) {
     const keys = Array.isArray(apiKeys) ? apiKeys : [apiKeys];
-    const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-    const generationConfig = {
+    const customModels = (process.env.GEMINI_MODELS || '')
+        .split(',').map(s => s.trim()).filter(Boolean);
+    const models = customModels.length > 0
+        ? customModels
+        : ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+    const baseGenerationConfig = {
         temperature: 0.9,
         maxOutputTokens: 4096,
     };
     if (jsonMode) {
-        generationConfig.responseMimeType = 'application/json';
+        baseGenerationConfig.responseMimeType = 'application/json';
     }
-    const requestBody = JSON.stringify({
-        contents: [
-            { role: 'user', parts: [{ text: userText }] }
-        ],
-        systemInstruction: { parts: [{ text: systemText }] },
-        generationConfig,
-    });
 
     let lastErr = null;
     const sleep = ms => new Promise(r => setTimeout(r, ms));
 
     // 嘗試每把 key × 每個 model 的組合
-    // 遇到 429 (rate limit) / 503 (overload) 會在同組合做 2 次 retry（指數 backoff + jitter）
+    // 遇到 503 (overload) 做 1 次 retry；429 (quota exhausted) 直接換下一組，不空等
     for (let k = 0; k < keys.length; k++) {
         const key = keys[k];
         for (const model of models) {
-            const MAX_RETRIES = 2;
+            const generationConfig = { ...baseGenerationConfig };
+            if (model.includes('2.5')) {
+                generationConfig.thinkingConfig = { thinkingBudget: 0 };
+            }
+            const requestBody = JSON.stringify({
+                contents: [
+                    { role: 'user', parts: [{ text: userText }] }
+                ],
+                systemInstruction: { parts: [{ text: systemText }] },
+                generationConfig,
+            });
+            const MAX_RETRIES = 1;
             for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
                 try {
                     const response = await fetch(
@@ -330,6 +345,7 @@ async function callGemini(apiKeys, userText, systemText, jsonMode = false) {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: requestBody,
+                            signal: AbortSignal.timeout(12000),
                         }
                     );
                     if (!response.ok) {
@@ -338,9 +354,9 @@ async function callGemini(apiKeys, userText, systemText, jsonMode = false) {
                         console.log(`[chat] key#${k + 1} + ${model} attempt ${attempt + 1} failed (${status}): ${errText.slice(0, 200)}`);
                         lastErr = `${status}: ${errText.slice(0, 200)}`;
 
-                        // 429 / 503 值得 retry；其他錯誤直接換下一組
-                        if ((status === 429 || status === 503) && attempt < MAX_RETRIES) {
-                            const backoffMs = (500 << attempt) + Math.floor(Math.random() * 300); // 500 / 1000 + jitter
+                        // 只有 503 暫時壅塞值得 retry；429 額度用完或其他錯誤直接換下一組
+                        if (status === 503 && attempt < MAX_RETRIES) {
+                            const backoffMs = (500 << attempt) + Math.floor(Math.random() * 300);
                             await sleep(backoffMs);
                             continue;
                         }
@@ -397,7 +413,7 @@ async function tryBothProviders(claudeFirst, geminiFn, claudeFn, geminiAvailable
 
 // 呼叫 Claude API（Haiku 4.5，當 Gemini 全部失敗時的 backup）
 async function callClaude(apiKey, userText, systemText, jsonMode = false) {
-    const MAX_RETRIES = 2;
+    const MAX_RETRIES = 1;
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const url = 'https://api.anthropic.com/v1/messages';
 
@@ -424,6 +440,7 @@ async function callClaude(apiKey, userText, systemText, jsonMode = false) {
                     'content-type': 'application/json',
                 },
                 body,
+                signal: AbortSignal.timeout(15000),
             });
             if (!response.ok) {
                 const errText = await response.text();

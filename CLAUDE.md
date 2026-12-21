@@ -31,8 +31,8 @@
 - **前端**：原生 HTML / CSS / JavaScript
 - **樣式**：Tailwind CSS（CDN）、自訂 `style.css`
 - **動畫**：GSAP 3.12.5（vendor/ 本地，只載 core + TextPlugin）
-- **字體**：Noto Sans TC（中文）、Helvetica（英文，用 `.en` class 套用）。一般文字用 `var(--font-mix)`（Helvetica → Arial → Noto Sans TC），同一行中英混排時英文、數字自動用英文字體；行高 `:root` 統一 1.3
-- **字級**：四級制，只認 `css/style.css` `:root` 的 `--fs-title` / `--fs-subtitle` / `--fs-body` / `--fs-hint`（桌機 40/24/16/14，手機 24/18/14/12，在 ≤767 區塊覆寫）。新元素用 `var(--fs-*)` 或 `.fs-*` class，不寫死 px/rem；例外只有首頁 h1（hero）、熬製小遊戲內部標籤、分享卡片（固定像素出圖）
+- **字體**：Noto Sans TC（中文）、Inter（英文，本地 `vendor/fonts/inter-latin.woff2`，用 `.en` class 或 `var(--font-en)` 套用，全站與下載卡片一致）、Material Symbols Outlined（本地子集字檔 `vendor/fonts/material-symbols-outlined.woff2`）。一般文字用 `var(--font-mix)`（Inter → Noto Sans TC），同一行中英混排時英文、數字自動用英文字體；行高依語言區分：`--lh-zh: 1.35`（中文預設）、`--lh-en: 1.15`（`.en` 英文預設，About 英文長文段落 1.45）
+- **字級**：六階純數字字級，只認 `css/style.css` `:root` 的 `--fs-1` ~ `--fs-6`（桌機 64/40/32/24/16/14，手機 40/24/22/18/14/12，在 ≤767 區塊覆寫），全站中英文共用同一套 6 級（中英並排處以字重與語言行高區隔）。新元素用 `var(--fs-1..6)` 或 `.fs-1..6` class，不寫死 px/rem；例外只有熬製小遊戲內部標籤、分享卡片（固定像素出圖）
 - **版面**：`:root` 的 `--page-pad`（畫面四邊留白，桌機 32 / 手機 24）、`--logo-h`（底部 logo，40 / 32）。角落固定的東西（logo、返回、吉祥物、客製化框）一律貼 `var(--page-pad)`，不寫死 px。手機（≤767）每頁內容 = 畫面扣四邊留白、底部再扣 `--footer-h`（預設 = logo；問題頁、AI 結果頁另外加大）+ 一個留白，內容太長整頁捲；新頁面外層用 `p-8` 容器就會自動套用
 - **硬體通訊**：WebSocket 連接 ESP8266 NFC 讀取裝置
 - **硬體**：ESP8266 + PN532 NFC 模組
