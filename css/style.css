@@ -793,15 +793,13 @@ p  { font-size: var(--fs-5); }
     -webkit-mask-image: linear-gradient(
         to bottom,
         transparent 0,
-        transparent 1rem,
-        #000 calc(var(--page-pad) + 2rem),
+        #000 2.5rem,
         #000 100%
     );
     mask-image: linear-gradient(
         to bottom,
         transparent 0,
-        transparent 1rem,
-        #000 calc(var(--page-pad) + 2rem),
+        #000 2.5rem,
         #000 100%
     );
 }
