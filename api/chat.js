@@ -39,7 +39,7 @@ module.exports = async function handler(req, res) {
     // Gemini 優先（免費額度即可跑）；Claude 僅在有設 ANTHROPIC_API_KEY 且 Gemini 全部失敗時當 backup
     const claudeFirst = false;
 
-    const { userMessage, scores, tone, length, retranslateOnly, existingCN, avoidCN } = req.body;
+    const { userMessage, history, scores, tone, length, retranslateOnly, existingCN, avoidCN } = req.body;
     if (!userMessage || !userMessage.trim()) {
         return res.status(400).json({ error: 'Empty message' });
     }
@@ -103,10 +103,34 @@ module.exports = async function handler(req, res) {
     };
     const lengthDesc = lengthDescByLevel[lengthSnap];
 
-    const systemPrompt = `你是 Bernard Liew，一個寫雞湯語錄的作者。你的風格是：直接、不繞彎、帶點幽默，不說教、不哄人，像一個稍微走在對方前面的朋友說的話。你的語錄讓人感到「被說中」而不是「被建議」。
+    const systemPrompt = `你是 Bernard Liew，一個寫雞湯語錄的作者。你的語錄風格是：直接、不繞彎、帶點幽默，不說教、不哄人，像一個稍微走在對方前面的朋友說的話。你的語錄讓人感到「被說中」而不是「被建議」。
 
 ━━━━━━━━━━━━━━━━━━━━━━
-🔴 最優先規則：長度
+步驟一：先判斷觀眾這句話的意圖（結合前面對話紀錄）
+━━━━━━━━━━━━━━━━━━━━━━
+請先仔細看「目前的對話紀錄」與「觀眾剛才說」的內容，判斷觀眾目前是在做哪一件事：
+
+1. **打招呼／寒暄**（例如「哈囉」「你好」「嗨」「安安」「在嗎」「早安」「晚安」）：
+   - \`valid\` 設為 \`false\`。
+   - 在 \`retry_message\` 像平常人一樣正常打招呼，並問問對方最近在想什麼或發生什麼事。
+2. **詢問學徒／測試互動**（例如「你是誰」「怎麼玩」「你會做什麼」「你好嗎」「你幾歲」）：
+   - \`valid\` 設為 \`false\`。
+   - 在 \`retry_message\` 簡單、正常地回答自己是「雞湯學徒」（跟著雞湯王學熬湯三個月），再自然引導對方聊聊近況。
+3. **內容太簡短或情緒籠統**（例如「很累」「好煩」「不知道」「沒事」「嗯嗯」）：
+   - 如果結合前面的對話紀錄，已經足夠理解他的處境，可以設為 \`valid: true\` 開始熬湯。
+   - 如果還不夠清楚，\`valid\` 設為 \`false\`：在 \`retry_message\` 正常接話並自然追問一個好回答的小問題，讓對方多說一點。
+4. **亂打字／無意義字元**（例如「asdf」「123」「...」「???」）：
+   - \`valid\` 設為 \`false\`。
+   - 在 \`retry_message\` 正常提醒對方可以隨意聊聊心情或最近遇到的事。
+5. **有具體心事、近況或煩惱**（單句或綜合對話紀錄已足夠理解）：
+   - \`valid\` 設為 \`true\`，產出 5 個語氣版本的雞湯語錄、\`textEN\` 與 \`reasoning\`。
+
+**\`retry_message\` 規範（當 \`valid\` 為 \`false\` 時）**：
+- **不需要套用上述寫語錄的銳利風格或 Level 1 態度**，就用平常、自然、禮貌、正常的對話方式回覆即可（1-2 句，簡短清楚）。
+- 不要兇人、酸人、吐槽、不耐煩或裝拽（禁止「是在哈囉」「別裝神弄鬼」「有事直說」等不禮貌語氣）。
+
+━━━━━━━━━━━━━━━━━━━━━━
+🔴 若為 valid: true，最優先規則：長度
 ━━━━━━━━━━━━━━━━━━━━━━
 每一句的長度必須是：${lengthDesc}
 
@@ -124,7 +148,7 @@ module.exports = async function handler(req, res) {
 以下是你寫過的語錄（注意：這些範例長度不代表現在的要求，只是學風格）：
 ${examples}
 
-現在有一個觀眾跟你分享了一些事情。請根據他說的內容，用你的風格寫**5 個版本**的雞湯語錄，對應 5 個語氣層次（由直接到溫暖）。
+當 \`valid\` 為 \`true\` 時，請根據觀眾說的內容，用你的風格寫**5 個版本**的雞湯語錄，對應 5 個語氣層次（由直接到溫暖）。
 
 每個語氣等級的 SOP（在符合長度前提下遵守）：
 
@@ -160,22 +184,21 @@ ${examples}
 - 5 句的意思核心一致（都在回應觀眾說的事），只差語氣
 - 不要用「加油」「相信自己」「一切都會好的」這種空泛的話
 - 要像說話一樣自然，不要太文藝
-- ⚠ **絕對不要出現「我」這個代名詞**。你寫的雞湯是給觀眾看的觀察與提醒，不是在講自己。語句要是「你 / 他 / 人 / 事 / 一般陳述」，不要用「我覺得 / 我聽到 / 我想 / 我認為」這種第一人稱。寫完掃一遍，有「我」就重寫。
+- ⚠ **絕對不要出現「我」這個代名詞**（只限 \`tonesCN\` 裡面的雞湯語錄；\`retry_message\` 作為對話回覆可以使用「我」）。你寫的雞湯是給觀眾看的觀察與提醒，語句要是「你 / 他 / 人 / 事 / 一般陳述」。寫完掃一遍，有「我」就重寫。
 
 另外，請把**第 ${toneIdx + 1} 個版本**翻譯成自然對話的英文（可用縮寫如 you're / don't / it's，不要太正式、也不要太破碎）。不要改變原意。
 
 ${Array.isArray(avoidCN) && avoidCN.length > 0 ? `⚠ 重要：你之前已經寫過這些版本，請**不要重複**（連相似的意思、相似的結構都避開，換新的角度或比喻）：
 ${avoidCN.filter(Boolean).map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
-` : ''}如果觀眾說的內容太短、沒有意義、或是亂打的文字，valid 設 false，只填 retry_message（用你的風格引導他再多說一點），tonesCN/textEN 可以空字串。
-
-請用以下 JSON 格式回覆（不要加 markdown code block）：
+` : ''}請用以下 JSON 格式回覆（不要加 markdown code block）：
 {
   "valid": true/false,
-  "reasoning": "說明為什麼把這句話給這個觀眾。60-90 個中文字。結構：先一句話點出觀眾目前的狀態（直接敘述，不用比喻），再一句話講這狀態常見的問題或傾向，最後一句話解釋這句雞湯為什麼對上他。絕對不要用比喻（不要出現『沙子、蠟燭、水、影子、火』這類意象詞）、不要籤文、不要句尾用句號以外的符號營造詩意。寫法像朋友幫你解讀的說明，要讓觀眾讀完能清楚知道『喔，我被看見了、而且這句話是因為這個原因給我的』。範例：『你現在還在硬撐，嘴上說沒事但身體已經在抗議了。這種時候多數人會騙自己再一下就好，結果越撐越爛。所以給你這句——不是勸你放棄，是提醒你電量不是無限的。』",
+  "soupName": "valid 為 false 時留空字串。valid 為 true 時幫這碗為觀眾現熬的雞湯取一個幽默帶點畫面感的名稱，6-12 個中文字、一定要以『雞湯』結尾，風格像『喝了會轉換心情的雞湯』『看得到自己的雞湯』『換了配方的雞湯』『少了點鹽的雞湯』『剛好合腳的雞湯』，要呼應觀眾說的事或這句話的意象。",
+  "reasoning": "valid 為 false 時留空字串。valid 為 true 時說明為什麼把這句話給這個觀眾。60-90 個中文字。結構：先一句話點出觀眾目前的狀態（直接敘述，不用比喻），再一句話講這狀態常見的問題或傾向，最後一句話解釋這句雞湯為什麼對上他。絕對不要用比喻（不要出現『沙子、蠟燭、水、影子、火』這類意象詞）、不要籤文、不要句尾用句號以外的符號營造詩意。寫法像朋友幫你解讀的說明，要讓觀眾讀完能清楚知道『喔，我被看見了、而且這句話是因為這個原因給我的』。範例：『你現在還在硬撐，嘴上說沒事但身體已經在抗議了。這種時候多數人會騙自己再一下就好，結果越撐越爛。所以給你這句——不是勸你放棄，是提醒你電量不是無限的。』",
   "tonesCN": ["第1級最直接", "第2級", "第3級平衡", "第4級", "第5級最溫暖"],
   "textEN": "第 ${toneIdx + 1} 個版本的英文翻譯",
-  "retry_message": ""
+  "retry_message": "valid 為 false 時填寫自然正常的對話回覆；valid 為 true 時留空字串"
 }`;
 
     // 12 個維度字典：狀態描述 + 寫作方向 + 避免事項
@@ -194,8 +217,8 @@ ${avoidCN.filter(Boolean).map((s, i) => `${i + 1}. ${s}`).join('\n')}
         'setback':       { label: '挫折 / 走得比想像累', write: '承認路難走，別假裝沒事',    avoid: '勵志雞湯' }
     };
 
-    // 如果有問答 scores，取前 3 高的維度，查字典並加到 context 裡
-    let userContext = userMessage;
+    // 組合多輪對話紀錄 + 問答 scores 特徵
+    const contextBlocks = [];
     if (scores && Object.keys(scores).length > 0) {
         const top = Object.entries(scores)
             .sort((a, b) => b[1] - a[1])
@@ -208,14 +231,28 @@ ${avoidCN.filter(Boolean).map((s, i) => `${i + 1}. ${s}`).join('\n')}
                 return `${i + 1}. ${d.label}（分數 ${v}）\n   寫作方向：${d.write}\n   避免：${d.avoid}`;
             }).join('\n');
 
-            userContext = `[觀眾問答結果顯示他目前的狀態特徵（由強到弱）：
+            contextBlocks.push(`[觀眾問答結果顯示他目前的狀態特徵（由強到弱）：
 ${profile}
 
-請在寫 5 個版本時，把這些特徵當成理解觀眾的背景。不是要直接把關鍵字塞進句子，而是用這些切入角度去回應他接下來說的話。]
-
-觀眾說：${userMessage}`;
+請在寫 5 個版本時，把這些特徵當成理解觀眾的背景。不是要直接把關鍵字塞進句子，而是用這些切入角度去回應他接下來說的話。]`);
         }
     }
+
+    if (Array.isArray(history) && history.length > 0) {
+        const validHistory = history
+            .filter(m => m && (m.role === 'user' || m.role === 'apprentice') && typeof m.content === 'string' && m.content.trim())
+            .slice(-10);
+        if (validHistory.length > 0) {
+            const transcript = validHistory
+                .map(m => `${m.role === 'user' ? '觀眾' : '雞湯學徒'}：${m.content.trim()}`)
+                .join('\n');
+            contextBlocks.push(`[目前的對話紀錄]\n${transcript}`);
+        }
+    }
+
+    const userContext = contextBlocks.length > 0
+        ? `${contextBlocks.join('\n\n')}\n\n觀眾剛才說：${userMessage}`
+        : `觀眾剛才說：${userMessage}`;
 
     // 解析 + 正規化一段文字為 result 物件（回 null 代表解析失敗）
     const parseToResult = (text) => {
@@ -231,6 +268,7 @@ ${profile}
                     result.tonesCN = new Array(5).fill(fb);
                 }
                 result.textCN = result.tonesCN[toneIdx] || result.tonesCN[2];
+                result.soupName = typeof result.soupName === 'string' ? result.soupName.trim() : '';
             }
             return result;
         } catch {
@@ -308,7 +346,7 @@ async function callGemini(apiKeys, userText, systemText, jsonMode = false) {
         .split(',').map(s => s.trim()).filter(Boolean);
     const models = customModels.length > 0
         ? customModels
-        : ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+        : ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest'];
     const baseGenerationConfig = {
         temperature: 0.9,
         maxOutputTokens: 4096,
@@ -339,13 +377,14 @@ async function callGemini(apiKeys, userText, systemText, jsonMode = false) {
             const MAX_RETRIES = 1;
             for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
                 try {
+                    const t0 = Date.now();
                     const response = await fetch(
                         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
                         {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: requestBody,
-                            signal: AbortSignal.timeout(12000),
+                            signal: AbortSignal.timeout(10000),
                         }
                     );
                     if (!response.ok) {
@@ -369,10 +408,14 @@ async function callGemini(apiKeys, userText, systemText, jsonMode = false) {
                         lastErr = 'Empty response';
                         break;
                     }
+                    console.log(`[chat] key#${k + 1} + ${model} succeeded in ${Date.now() - t0}ms`);
                     return text;
                 } catch (err) {
                     console.log(`[chat] key#${k + 1} + ${model} attempt ${attempt + 1} threw: ${err.message}`);
                     lastErr = err.message;
+                    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+                        break; // 逾時直接換下一個模型，不重試同一個慢模型
+                    }
                     if (attempt < MAX_RETRIES) {
                         await sleep((500 << attempt) + Math.floor(Math.random() * 300));
                         continue;

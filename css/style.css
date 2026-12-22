@@ -1652,6 +1652,23 @@ button {
     border: 1px solid #000;
     background: #000;
     color: #f2f2f2;
+    padding: 12px 14px 10px;
+    line-height: 1.4;
+}
+
+.chat-msg-user .chat-bubble::before,
+.chat-msg-user .chat-bubble::after {
+    content: '';
+    display: block;
+    height: 0;
+}
+
+.chat-msg-user .chat-bubble::before {
+    margin-bottom: -0.2em;
+}
+
+.chat-msg-user .chat-bubble::after {
+    margin-top: -0.2em;
 }
 
 /* thinking：學徒 avatar 旁邊的打字機思考文字（不加泡泡） */
@@ -1926,7 +1943,7 @@ button {
 
     /* AI 結果頁：左上三顆返回、下方客製化框都佔位，內容上下讓開；客製化框放在 logo 列上面、整排寬 */
     #chat-result-view { --footer-h: calc(var(--logo-h) + var(--page-pad) + 50px); }
-    #chat-result-view > .p-8 { padding-top: calc(var(--page-pad) * 2 + 4.5rem); }
+    #chat-result-view > .p-8 { padding-top: calc(var(--page-pad) * 2 + 1.5rem); }
     #chat-intro-view > .p-8,
     #chat-loading-view > .p-8 { padding-top: calc(var(--page-pad) * 2 + 1.5rem); }
     #chat-customize-dock { bottom: calc(var(--page-pad) * 2 + var(--logo-h)); left: var(--page-pad); width: auto; }

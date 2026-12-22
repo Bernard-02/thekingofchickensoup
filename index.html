@@ -21,7 +21,7 @@
 
     <!-- CSS -->
     <!-- 本機 JS/CSS 都接 ?v=ASSET_VER 防瀏覽器快取，每次發版改一處（下面 ASSET_VER 全找全換） -->
-    <link rel="stylesheet" href="css/style.css?v=20261103t">
+    <link rel="stylesheet" href="css/style.css?v=20261103y">
 
     <!-- 第三方資源同步本地化（展演離線可用）-->
 
@@ -158,19 +158,23 @@
 
     <!-- 聊天：AI 轉譯結果 -->
     <div id="chat-result-view" class="view-container">
-        <div class="relative min-h-screen flex flex-col items-center justify-center p-8">
-            <!-- 左上角：導航 -->
-            <div id="chat-result-actions" class="absolute flex flex-col items-start gap-4" style="display: none; top: var(--page-pad); left: var(--page-pad);">
-                <button class="hover-underline icon-btn-inline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-5);" onclick="restart()"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>重新開始</button>
-                <button class="hover-underline icon-btn-inline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-5);" onclick="retryChatInput()"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>再來一次</button>
-                <button class="hover-underline icon-btn-inline w-fit" style="background:none;border:none;cursor:pointer;color:#000;font-size: var(--fs-5);" onclick="goBackToFork()"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>選擇鍋子</button>
+        <!-- 頂部導航：比照雞湯王原句揭曉頁（左：重新開始；右：再來一次 · 選擇鍋子） -->
+        <nav id="chat-result-actions" class="view-top-nav" style="display: none;">
+            <button class="hover-underline icon-btn-inline" onclick="restart()">
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>重新開始
+            </button>
+            <div class="reveal-top-right">
+                <button class="hover-underline" onclick="retryChatInput()">再來一次</button>
+                <button class="hover-underline" onclick="goBackToFork()">選擇鍋子</button>
             </div>
+        </nav>
 
+        <div class="relative min-h-screen flex flex-col items-center justify-center p-8">
             <!-- 中央：雞湯文字 -->
             <div class="max-w-3xl mx-auto text-center w-full">
                 <h2 id="chat-translation-text" class="font-medium text-black mb-4" style="text-wrap: balance; line-break: strict;"></h2>
                 <h4 id="chat-en-text" class="en font-normal text-black mb-8" style="display: none; text-wrap: balance;"></h4>
-                <p id="chat-context" class="mt-6 mb-8" style="display: none; text-wrap: balance; font-size: var(--fs-5); color: var(--gray-1);"></p>
+                <p id="chat-context" class="mt-6 mb-8 mx-auto" style="display: none; max-width: 32rem; text-wrap: balance; font-size: var(--fs-5); color: var(--gray-1); line-height: 1.6;"></p>
                 <p id="chat-result-hint" class="mt-12 mb-4" style="font-size: var(--fs-6); color: var(--gray-3);">掃描裝置以解讀這句雞湯</p>
             </div>
 
@@ -682,8 +686,8 @@
     </div>
 
     <!-- JavaScript -->
-    <script src="js/config.js?v=20261103t"></script>
-    <script src="js/nfc.js?v=20261103t"></script>
+    <script src="js/config.js?v=20261103y"></script>
+    <script src="js/nfc.js?v=20261103y"></script>
     <!-- 收藏雞湯 Overlay -->
     <div id="save-overlay" style="display:none; position:fixed; inset:0; background:#ffffff; z-index:500; box-sizing:border-box;">
         <div class="flex w-full h-full">
@@ -790,7 +794,7 @@
     };
     </script>
 
-    <script src="js/main.js?v=20261103t"></script>
-    <script src="js/test-mode.js?v=20261103t"></script>
+    <script src="js/main.js?v=20261103y"></script>
+    <script src="js/test-mode.js?v=20261103y"></script>
 </body>
 </html>

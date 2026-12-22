@@ -365,6 +365,7 @@ function restart() {
     // AI 聊天狀態也要清，避免下一個使用者看到上一個人的結果
     chatAIResult = null;
     lastChatMessage = '';
+    chatHistory = [];
     const chatInput = document.getElementById('chat-input');
     if (chatInput) {
         chatInput.value = '';
@@ -651,8 +652,8 @@ async function calculateAndShowTranslation() {
         const response = await fetch('data/quotes-selected.json');
         let quotes = await response.json();
 
-        // 只從 selected 的前 50 筆中選（= 有實體 NFC 卡的那 50 句）
-        quotes = quotes.slice(0, 50);
+        // 從 selected 的 100 筆中選（= 有實體 NFC 卡的那 100 句）
+        quotes = quotes.slice(0, 100);
 
         // 動態載入 3D 計分大腦
         const { getQuizResult } = await import('./quizLogic.js');
@@ -1742,25 +1743,58 @@ window.onNfcHoldEnd = function() {
 // 熬製已改為純 UI；NFC hold_start 目前只保留作為相容 hook，不做事
 window.onNfcHoldStart = function() {};
 
-// ========== 雞湯成品（內容可切換成「差最後一步」掃描提示） ==========
+// ========== 雞湯成品（共用：雞湯王可切換成「差最後一步」掃描提示；雞湯學徒展示 AI 取名後直接進揭曉） ==========
 let soupViewMode = 'soup'; // 'soup' | 'scan'
+let soupSource = 'king';   // 'king' | 'apprentice'
+
+function resetSoupViewNodes() {
+    const nodes = ['soup-top-label', 'soup-name', 'soup-desc', 'soup-btn']
+        .map(id => document.getElementById(id))
+        .filter(Boolean);
+    gsap.set(nodes, { clearProps: 'opacity,transform' });
+}
 
 function showSoupResult() {
     if (!finalQuizResult) return;
+    soupSource = 'king';
     soupViewMode = 'soup';
     window.soupViewMode = soupViewMode;
+    resetSoupViewNodes();
+    renderSoupView();
+    showView('soup-result-view');
+}
+
+function showChatSoupResult() {
+    if (!chatAIResult) return;
+    soupSource = 'apprentice';
+    soupViewMode = 'soup';
+    window.soupViewMode = soupViewMode;
+    resetSoupViewNodes();
     renderSoupView();
     showView('soup-result-view');
 }
 
 function renderSoupView() {
-    if (!finalQuizResult) return;
-    const q = finalQuizResult.quote;
     const topEl   = document.getElementById('soup-top-label');
     const nameEl  = document.getElementById('soup-name');
     const descEl  = document.getElementById('soup-desc');
     const btn     = document.getElementById('soup-btn');
 
+    if (soupSource === 'apprentice') {
+        if (!chatAIResult) return;
+        topEl.textContent = '你得到了一鍋';
+        topEl.style.display = '';
+        nameEl.textContent = chatAIResult.soupName || '為你現熬的雞湯';
+        descEl.textContent = '';
+        descEl.style.display = 'none';
+        btn.textContent = '下一步';
+        btn.style.display = '';
+        btn.disabled = false;
+        return;
+    }
+
+    if (!finalQuizResult) return;
+    const q = finalQuizResult.quote;
     const soupName = q.soupName || `#${q.number} 雞湯`;
 
     if (soupViewMode === 'soup') {
@@ -1788,8 +1822,13 @@ function renderSoupView() {
     }
 }
 
-// 成品頁按鈕動作：第一次點 → 切成掃描提示（同頁替換）；第二次點 → 揭曉原句
+// 成品頁按鈕動作：雞湯學徒直接進揭曉頁；雞湯王第一次點切掃描提示、線上模式直接揭曉原句
 window.advanceFromSoup = function() {
+    if (soupSource === 'apprentice') {
+        document.getElementById('soup-btn').disabled = true;
+        showChatResult(!CONFIG.useNFC);
+        return;
+    }
     // 按鈕模式：沒有瓶子可掃，跳過「差最後一步」直接揭曉原句（disabled 防連點重播）
     if (!CONFIG.useNFC) {
         document.getElementById('soup-btn').disabled = true;
@@ -2769,6 +2808,7 @@ async function loadInfoData() {
 
 let chatAIResult = null; // 儲存 AI 生成的結果（含 tonesCN 陣列）
 let lastChatMessage = ''; // 儲存最後一次輸入的文字
+let chatHistory = []; // 多輪對話紀錄 [{ role: 'user' | 'apprentice', content: string }]
 
 // 把 slider 0-100 值對應到 5 個等級 index 0..4
 function snapToneIdx(v) { return Math.round(Number(v ?? 50) / 25); }
@@ -2778,8 +2818,19 @@ const PROD_ORIGIN = 'https://thekingofchickensoup.vercel.app';
 const API_URL = location.hostname.endsWith('.vercel.app') ? '/api/chat' : `${PROD_ORIGIN}/api/chat`;
 const SEND_CARD_URL = location.hostname.endsWith('.vercel.app') ? '/api/send-card' : `${PROD_ORIGIN}/api/send-card`;
 
-// 顯示結果頁面
-function showChatResult() {
+// 顯示結果頁面（autoReveal = true 時比照雞湯王：粒子鋪面 1 秒後自動散開揭曉）
+let chatQuoteRevealed = false;
+let chatRevealTimers = [];
+
+function clearChatRevealTimers() {
+    chatRevealTimers.forEach(id => clearTimeout(id));
+    chatRevealTimers = [];
+}
+
+function showChatResult(autoReveal = false) {
+    clearChatRevealTimers();
+    chatQuoteRevealed = false;
+
     const textEl = document.getElementById('chat-translation-text');
     const enEl   = document.getElementById('chat-en-text');
     const ctxEl  = document.getElementById('chat-context');
@@ -2793,19 +2844,25 @@ function showChatResult() {
         enEl.style.display = chatAIResult.textEN ? '' : 'none';
     }
 
-    // 脈絡、客製化 dock 預設藏起來（NFC reveal 後才出現）
+    // 脈絡、客製化 dock 預設藏起來（reveal 後才出現）
     if (ctxEl)  { ctxEl.textContent = ''; ctxEl.style.display = 'none'; }
 
-    if (CONFIG.useNFC) {
+    if (autoReveal) {
+        hintEl.style.display = 'none';
+        hintEl.style.opacity = '';
+        hintEl.style.color = '';
+        hintEl.textContent = '';
+    } else if (CONFIG.useNFC) {
         hintEl.style.opacity = '';
         hintEl.style.color = 'var(--gray-3)';
         hintEl.textContent = '掃描裝置以解讀這句雞湯';
+        hintEl.style.display = '';
     } else {
         hintEl.style.opacity = '';
         hintEl.style.color = '';
         hintEl.innerHTML = '<button class="primary-btn" onclick="this.disabled=true; revealChatQuote()">解讀這句雞湯</button>';
+        hintEl.style.display = '';
     }
-    hintEl.style.display = '';
 
     document.getElementById('chat-result-actions').style.display = 'none';
 
@@ -2826,17 +2883,25 @@ function showChatResult() {
     showView('chat-result-view');
 
     // 進入「等待掃描裝置」階段 → 燈條琥珀色，從最暗開始呼吸
-    if (typeof sendLedMode === 'function') {
+    if (!autoReveal && typeof sendLedMode === 'function') {
         sendLedMode('await_scan');
         sendLedProgress(0);
     }
 
     // showView 有 300ms fade，等 view active 再量尺寸畫粒子
-    setTimeout(() => {
+    const t1 = setTimeout(() => {
         const targets = [textEl];
         if (enEl && enEl.style.display !== 'none') targets.push(enEl);
         startParticles(targets);
+
+        if (autoReveal) {
+            const t2 = setTimeout(() => {
+                window.revealChatQuote();
+            }, 1000);
+            chatRevealTimers.push(t2);
+        }
     }, 400);
+    chatRevealTimers.push(t1);
 }
 
 // 開始 loading 動畫（持續循環直到 API 回應）
@@ -2846,6 +2911,7 @@ let activeChatController = null;
 
 function cancelActiveChat() {
     chatRequestSeq++;
+    clearChatRevealTimers();
     if (activeChatController) {
         try { activeChatController.abort(); } catch (e) {}
         activeChatController = null;
@@ -2936,7 +3002,9 @@ window.initChatView = function() {
     const inner = document.getElementById('chat-messages-inner');
     if (inner) {
         inner.innerHTML = '';
-        const msg = buildChatMessage('apprentice', '最近你一直在想什麼事呢？');
+        const opening = '最近你一直在想什麼事呢？';
+        chatHistory = [{ role: 'apprentice', content: opening }];
+        const msg = buildChatMessage('apprentice', opening);
         inner.appendChild(msg);
         gsap.fromTo(msg, { opacity: 0, y: 10 },
             { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' });
@@ -3098,6 +3166,7 @@ async function fetchChatResult(text) {
             signal: controller.signal,
             body: JSON.stringify({
                 userMessage: text,
+                history: chatHistory.slice(0, -1).slice(-10),
                 scores,
                 tone: Number(tone),
                 english: enToggle,
@@ -3118,36 +3187,13 @@ async function fetchChatResult(text) {
     }
 }
 
-// 產生學徒的 thinking 腳本（根據觀眾輸入 + 問答結果）— 3 拍
-function buildThinkingScript(userText) {
-    const truncate = (s, n) => (s && s.length > n) ? s.slice(0, n) + '...' : (s || '');
-    const preview = truncate(userText, 12);
-
-    // 取兩個單選題的答案（避開 container-choice）
-    const refs = questions
-        .map((q, i) => ({ q, ans: userAnswers[i] }))
-        .filter(x => x.q && x.ans && x.q.type !== 'container-choice');
-
-    const a1 = refs[0] ? truncate(refs[0].ans.text, 10) : '';
-    const a2 = (refs[2] || refs[1]) ? truncate((refs[2] || refs[1]).ans.text, 10) : '';
-
-    const refLine = (a1 && a2) ? `之前你選了「${a1}」和「${a2}」`
-                    : a1        ? `之前你選了「${a1}」`
-                                : '之前的幾題你也答過了';
-
-    return [
-        `你說「${preview}」......`,
-        refLine,
-        `讓我想想怎麼熬......`,
-    ];
-}
-
 // 送出自由輸入
 window.submitChat = async function() {
     const input = document.getElementById('chat-input');
     const text = input.value.trim();
     if (!text) return;
     lastChatMessage = text;
+    chatHistory.push({ role: 'user', content: text });
 
     const mySeq = ++chatRequestSeq;
 
@@ -3171,24 +3217,29 @@ window.submitChat = async function() {
     }
 
     // 3. 同時開始 API 呼叫（先接 .catch 防止 thinking 期間取消對話 abort 冒出 Unhandled Rejection）
+    let apiSettled = false;
     const apiPromise = fetchChatResult(text);
     apiPromise.catch(() => {});
+    apiPromise.finally(() => { apiSettled = true; });
 
-    // 4. 學徒 thinking：avatar 旁邊用打字機把思考句依序打出
-    await sleep(350);
+    // 4. 輕量自然的思考提示（不阻塞等待 API 回覆）
+    let thinkingEl = null;
+    const isShort = text.length <= 6;
+    await sleep(220);
     if (mySeq !== chatRequestSeq) return;
-    const thinkingEl = appendChatThinking();
-    const thoughts = buildThinkingScript(text);
-    for (let i = 0; i < thoughts.length; i++) {
-        await typewriteTo(thinkingEl, thoughts[i], 55);
+    if (!apiSettled) {
+        thinkingEl = appendChatThinking();
+        const firstLine = isShort ? '思考中……' : '正在看你說的……';
+        await typewriteTo(thinkingEl, firstLine, 45);
         if (mySeq !== chatRequestSeq) return;
-        if (i < thoughts.length - 1) {
-            await sleep(250);
+        if (!apiSettled) {
+            await Promise.race([apiPromise.catch(() => {}), sleep(1200)]);
             if (mySeq !== chatRequestSeq) return;
-            thinkingEl.textContent = '';
-        } else {
-            await sleep(200);
-            if (mySeq !== chatRequestSeq) return;
+            if (!apiSettled && thinkingEl) {
+                thinkingEl.textContent = '';
+                await typewriteTo(thinkingEl, isShort ? '讓我想想怎麼回應……' : '讓我想想怎麼熬……', 45);
+                if (mySeq !== chatRequestSeq) return;
+            }
         }
     }
 
@@ -3215,8 +3266,7 @@ window.submitChat = async function() {
         showRetryPrompt(isQuota);
     };
 
-    // 6. 在 chat-view 等 API 回來再決定 view（亂打的情況不會閃過 loading view）
-    //    若 API 比 thinking 慢，使用者會看到最後一句 thinking 留在畫面上幾秒，再轉場
+    // 6. 等 API 回來（若已完成就直接繼續，不多做人工延遲）
     let apiData = null;
     let apiErr = null;
     try { apiData = await apiPromise; } catch (err) { apiErr = err; }
@@ -3235,8 +3285,10 @@ window.submitChat = async function() {
         return;
     }
     if (!result.valid) {
-        // 亂打/太短：直接在 chat-view 用對話泡泡回應，永遠不切到 loading view
-        replyAsApprenticeBubble(result.retry_message || '可以再多說一點嗎？');
+        // 打招呼 / 太簡短 / 亂打：直接在 chat-view 用客氣的對話泡泡回應，並寫入 history
+        const replyText = result.retry_message || '可以再多跟我說一點嗎？';
+        chatHistory.push({ role: 'apprentice', content: replyText });
+        replyAsApprenticeBubble(replyText);
         return;
     }
     // valid:true：到這一步才切到 loading view，至少顯示 1.2 秒讓「雞湯生成中」露臉
@@ -3250,7 +3302,7 @@ window.submitChat = async function() {
     if (mySeq !== chatRequestSeq) return;
     stopLoadingAnim();
     chatAIResult = result;
-    showChatResult();
+    showChatSoupResult();
 };
 
 // 顯示重試提示（在 loading 頁面；區分免費額度用完與一般逾時錯誤）
@@ -3320,12 +3372,14 @@ window.retryLastChat = async function() {
     if (!result.valid) {
         stopLoadingAnim();
         goBackToChat();
-        appendChatMessage('apprentice', result.retry_message || '可以再多說一點嗎？');
+        const replyText = result.retry_message || '可以再多跟我說一點嗎？';
+        chatHistory.push({ role: 'apprentice', content: replyText });
+        appendChatMessage('apprentice', replyText);
         return;
     }
     stopLoadingAnim();
     chatAIResult = result;
-    showChatResult();
+    showChatSoupResult();
 };
 
 // 從「熬太久」回到對話（保留所有現有訊息，讓觀眾用不同說法再試）
@@ -3354,13 +3408,15 @@ window.goBackToChat = function() {
     showView('chat-view');
 };
 
-// NFC 解碼 AI 生成的原句（粒子散開 → 顯示脈絡 + 客製化按鈕）
+// 解碼 AI 生成的原句（粒子散開 → 顯示脈絡 + 客製化按鈕 + 頂部導航）
 window.revealChatQuote = function() {
     if (!chatAIResult) return;
 
     // 已經解析過就不再重播動畫
+    if (chatQuoteRevealed) return;
+    chatQuoteRevealed = true;
+
     const hintEl = document.getElementById('chat-result-hint');
-    if (hintEl && hintEl.style.display === 'none') return;
 
     // 揭曉 → 燈條切回穩定白光（reveal mode）
     if (typeof window.sendLedMode === 'function') window.sendLedMode('revealed');
@@ -3375,11 +3431,13 @@ window.revealChatQuote = function() {
     if (enEl && enEl.style.display !== 'none') enEl.style.color = '';
 
     dissolveParticles(() => {
-        // 粒子散完：藏 hint、顯示脈絡 + 客製化 dock（只露按鈕）+ 左上角導航
-        gsap.to(hintEl, {
-            opacity: 0, duration: 0.3, ease: 'power2.out',
-            onComplete: () => { hintEl.style.display = 'none'; }
-        });
+        // 粒子散完：若提示還顯示著則淡出
+        if (hintEl && hintEl.style.display !== 'none') {
+            gsap.to(hintEl, {
+                opacity: 0, duration: 0.3, ease: 'power2.out',
+                onComplete: () => { hintEl.style.display = 'none'; }
+            });
+        }
 
         const reasoning = chatAIResult.reasoning || chatAIResult.translation;
         if (ctxEl && reasoning) {
@@ -3397,10 +3455,10 @@ window.revealChatQuote = function() {
                 { opacity: 1, y: 0, duration: 0.5, delay: 0.8, ease: 'power2.out' });
         }
 
-        // 左上角 Start Over / Try Again
+        // 頂部導航（重新開始 / 再來一次 / 選擇鍋子）
         gsap.fromTo(actions,
-            { display: 'flex', opacity: 0, y: 16 },
-            { opacity: 1, y: 0, duration: 0.6, delay: 1.2, ease: 'power2.out' }
+            { display: 'flex', opacity: 0, y: 12 },
+            { opacity: 1, y: 0, duration: 0.6, delay: 1.0, ease: 'power2.out', clearProps: 'transform' }
         );
     });
 };
@@ -3719,6 +3777,7 @@ window.goBackToFork = function() {
     resetBookContextState();
     cancelActiveChat();
     lastChatMessage = '';
+    chatHistory = [];
     const chatInput = document.getElementById('chat-input');
     if (chatInput) { chatInput.value = ''; chatInput.style.height = 'auto'; }
 
@@ -3829,6 +3888,7 @@ async function regenerateWithParams() {
             signal: controller.signal,
             body: JSON.stringify({
                 userMessage: lastChatMessage,
+                history: chatHistory.slice(0, -1).slice(-10),
                 scores,
                 tone: Number(tone),
                 english: enToggle,
