@@ -14,6 +14,12 @@
     <!-- Favicon -->
     <link rel="icon" type="image/png" href="Logo/Website Favicon.png">
 
+    <!-- 預載首屏與導覽主要圖片，避免 Vercel 線上環境切換畫面才開始下載 -->
+    <link rel="preload" as="image" href="Logo/雞湯Logo.png">
+    <link rel="preload" as="image" href="Images/雞湯王出場.png">
+    <link rel="preload" as="image" href="Images/5個問題.png">
+    <link rel="preload" as="image" href="Images/雞湯王.png">
+
     <!-- Google Fonts CDN（線上優先；離線展演自動退回 vendor/fonts 本地字檔）-->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,7 +27,7 @@
 
     <!-- CSS -->
     <!-- 本機 JS/CSS 都接 ?v=ASSET_VER 防瀏覽器快取，每次發版改一處（下面 ASSET_VER 全找全換） -->
-    <link rel="stylesheet" href="css/style.css?v=20261104d">
+    <link rel="stylesheet" href="css/style.css?v=20261222a">
 
     <!-- 第三方資源同步本地化（展演離線可用）-->
 
@@ -696,8 +702,8 @@
     </div>
 
     <!-- JavaScript -->
-    <script src="js/config.js?v=20261104d"></script>
-    <script src="js/nfc.js?v=20261104d"></script>
+    <script src="js/config.js?v=20261222a"></script>
+    <script src="js/nfc.js?v=20261222a"></script>
     <!-- 收藏雞湯 Overlay -->
     <div id="save-overlay" style="display:none; position:fixed; inset:0; background:#ffffff; z-index:500; box-sizing:border-box;">
         <div class="flex w-full h-full">
@@ -804,7 +810,7 @@
     };
     </script>
 
-    <script src="js/main.js?v=20261104d"></script>
-    <script src="js/test-mode.js?v=20261104d"></script>
+    <script src="js/main.js?v=20261222a"></script>
+    <script src="js/test-mode.js?v=20261222a"></script>
 </body>
 </html>

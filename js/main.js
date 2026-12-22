@@ -334,6 +334,7 @@ const GUIDE_STEPS = [
 let guideStepIndex = 0;
 
 function goToGuide() {
+    preloadImageBatch(PRELOAD_TIER_2, 6);
     showView('guide-view');
 
     const textEl = document.getElementById('guide-text');
@@ -389,6 +390,7 @@ function advanceGuide() {
 }
 
 function goToQuestions() {
+    preloadImageBatch(PRELOAD_TIER_2, 6);
     currentQuestionIndex = 0;
     userSelection = {};
     userAnswers = [];
@@ -2281,6 +2283,10 @@ window.revealQuote = function() {
     enEl.textContent = rawEN;
     zhEl.dataset.rawText = rawCN;
     enEl.dataset.rawText = rawEN;
+    delete zhEl.dataset.tokenized;
+    delete enEl.dataset.tokenized;
+    tokenizeRevealText(zhEl, 'zh');
+    tokenizeRevealText(enEl, 'en');
 
     // 預先背景載入 book.json，讓點「查看脈絡」零延遲直接動畫
     if (!bookData) {
@@ -2343,6 +2349,9 @@ const MM_WORD_CHAR = /[A-Za-z0-9%+\-'.]/;
 function tokenizeRevealText(el, mode) {
     if (!el) return [];
     const raw = el.dataset.rawText !== undefined ? el.dataset.rawText : el.textContent;
+    if (el.dataset.tokenized === '1' && el.dataset.rawText === raw) {
+        return Array.from(el.querySelectorAll('.mm-tok'));
+    }
     el.dataset.rawText = raw;
 
     const frag = document.createDocumentFragment();
@@ -2423,6 +2432,7 @@ function tokenizeRevealText(el, mode) {
     }
 
     el.replaceChildren(frag);
+    el.dataset.tokenized = '1';
     return tokens;
 }
 
@@ -2433,6 +2443,7 @@ function revertRevealTokens() {
         if (el.dataset.rawText !== undefined) {
             el.textContent = el.dataset.rawText;
         }
+        delete el.dataset.tokenized;
         gsap.set(el, { clearProps: 'transform,transformOrigin' });
     });
 }
@@ -2606,7 +2617,6 @@ window.showBookContext = async function() {
             gsap.set([backBtn, divider, numEl], { clearProps: 'opacity,transform,transformOrigin' });
             if (footerBtn) gsap.set(footerBtn, { clearProps: 'opacity,transform' });
             if (bodyParas.length) gsap.set(bodyParas, { clearProps: 'opacity,transform' });
-            revertRevealTokens();
             contextTimeline = null;
             isContextAnimating = false;
         }
@@ -2702,7 +2712,6 @@ window.closeBookContext = function() {
                     if (topNav) gsap.set(topNav, { clearProps: 'opacity,transform,pointerEvents' });
                     if (buttonsWeb) gsap.set(buttonsWeb, { clearProps: 'opacity,transform,pointerEvents' });
                     gsap.set(numEl, { clearProps: 'transform,transformOrigin' });
-                    revertRevealTokens();
                     contextTimeline = null;
                     isContextAnimating = false;
                 }
@@ -4432,10 +4441,111 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 無框文字按鈕：建立 hover 筆畫繪製膠囊 SVG
     initDrawnCapsules();
 
+    // 分階段背景預載圖片（decode 進記憶體，進到各階段時直接 ready 不閃白）
+    startImagePreloading();
+
     // 首頁動畫（等字體載完再量寬高，避免先量到備援字體寬度導致打完偏左；最多等 600ms 不卡開屏）
     const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
     Promise.race([fontsReady, sleep(600)]).then(() => startHomeAnimation());
 });
+
+// ========== 圖片分階段預載（保留已解碼的 Image 實例，避免切換頁面時才下載／解碼） ==========
+const preloadedImageCache = new Map();
+
+const PRELOAD_TIER_1 = [
+    'Logo/雞湯Logo.png',
+    'Logo/雞湯Logo White.png',
+    'Images/雞湯王出場.png',
+    'Images/5個問題.png',
+    'Images/雞湯王.png',
+    'Images/雞湯王閉眼.png',
+    'Images/雞湯學徒.png',
+    'Images/雞湯學徒的鍋子.png',
+    'Images/雞湯王的鍋子.png',
+];
+
+const PRELOAD_TIER_2 = [
+    'Images/空白鍵.png',
+    'Images/王冠.png',
+    'Images/雞.png',
+    'Images/葱.png',
+    'Images/薑.png',
+    'Images/蒜.png',
+    'Images/切了的雞.png',
+    'Images/切了的葱.png',
+    'Images/切了的薑.png',
+    'Images/切了的蒜.png',
+    'Images/菜刀.png',
+    'Images/鍋子.png',
+    'Images/鍋子01.png',
+    'Images/鍋子02.png',
+    'Images/鍋子03.png',
+    'Images/鍋子04.png',
+    'Images/鍋子05.png',
+    'Images/鍋子06.png',
+    'Images/鍋子07.png',
+    'Images/鍋子08.png',
+    'Images/鍋子09.png',
+    'Images/鍋子10.png',
+    'Images/開火鍋子.png',
+    'Images/火01.png',
+    'Images/火02.png',
+    'Images/火03.png',
+    'Images/火04.png',
+    'Images/火05.png',
+    'Images/俯視雞湯.png',
+    'Images/浮沫01.png',
+    'Images/浮沫02.png',
+    'Images/浮沫03.png',
+    'Images/浮沫04.png',
+    'Images/浮沫05.png',
+    'Images/濾網.png',
+    'Images/差調味料的雞湯.png',
+    'Images/鹽巴.png',
+    'Images/米酒.png',
+    'Images/胡椒.png',
+    'Images/鹽胡椒撒.png',
+    'Images/鹽胡椒掉落.png',
+    'Images/米酒撒.png',
+    'Images/米酒掉落.png',
+    'Images/煮好的雞湯.png',
+];
+
+function preloadImageBatch(urls, concurrency = 6) {
+    const queue = urls.filter(url => url && !preloadedImageCache.has(url));
+    if (queue.length === 0) return Promise.resolve();
+
+    let index = 0;
+    const loadOne = (url) => new Promise((resolve) => {
+        const img = new Image();
+        img.decoding = 'async';
+        preloadedImageCache.set(url, img);
+        const done = () => {
+            if (typeof img.decode === 'function') {
+                img.decode().catch(() => {}).finally(resolve);
+            } else {
+                resolve();
+            }
+        };
+        img.onload = done;
+        img.onerror = () => resolve();
+        img.src = url;
+    });
+
+    const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+        while (index < queue.length) {
+            const url = queue[index++];
+            await loadOne(url);
+        }
+    });
+    return Promise.all(workers);
+}
+
+function startImagePreloading() {
+    preloadImageBatch(PRELOAD_TIER_1, 6).then(() => {
+        preloadImageBatch(PRELOAD_TIER_2, 6);
+    });
+}
 
 // 無框文字按鈕的筆畫繪製膠囊框（SVG pathLength=1 + stroke-dashoffset）
 function initDrawnCapsules() {

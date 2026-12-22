@@ -1935,6 +1935,8 @@ button {
 .reveal-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .mm-tok {
     display: inline-block;
+}
+#quote-reveal-view.context-transitioning .mm-tok {
     will-change: transform;
 }
 .reveal-inner {
