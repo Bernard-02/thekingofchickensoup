@@ -32,10 +32,17 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            max-width: 100%;
         }
         /* 預覽 = 實際存下來的 PNG，點擊直接下載，手機也可長按存相簿 */
         #card-img {
-            height: min(calc(100dvh - 2 * var(--page-pad) - 96px), 760px);
+            width: min(
+                calc(100vw - 2 * var(--page-pad)),
+                calc((100dvh - 2 * var(--page-pad) - 96px) * 9 / 16),
+                427.5px
+            );
+            height: auto;
+            max-width: 100%;
             aspect-ratio: 9 / 16;
             display: block;
             cursor: pointer;

@@ -21,7 +21,7 @@
 
     <!-- CSS -->
     <!-- 本機 JS/CSS 都接 ?v=ASSET_VER 防瀏覽器快取，每次發版改一處（下面 ASSET_VER 全找全換） -->
-    <link rel="stylesheet" href="css/style.css?v=20261103y">
+    <link rel="stylesheet" href="css/style.css?v=20261104d">
 
     <!-- 第三方資源同步本地化（展演離線可用）-->
 
@@ -160,54 +160,66 @@
     <div id="chat-result-view" class="view-container">
         <!-- 頂部導航：比照雞湯王原句揭曉頁（左：重新開始；右：再來一次 · 選擇鍋子） -->
         <nav id="chat-result-actions" class="view-top-nav" style="display: none;">
-            <button class="hover-underline icon-btn-inline" onclick="restart()">
-                <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>重新開始
+            <button class="capsule-expand-btn" onclick="restart()" aria-label="重新開始">
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                <span class="capsule-label">重新開始</span>
             </button>
             <div class="reveal-top-right">
                 <button class="hover-underline" onclick="retryChatInput()">再來一次</button>
-                <button class="hover-underline" onclick="goBackToFork()">選擇鍋子</button>
+                <button class="hover-underline" onclick="goToKingPotFromChat()">雞湯王</button>
             </div>
         </nav>
 
-        <div class="relative min-h-screen flex flex-col items-center justify-center p-8">
-            <!-- 中央：雞湯文字 -->
-            <div class="max-w-3xl mx-auto text-center w-full">
+        <div id="chat-result-scroll" class="chat-result-scroll">
+            <!-- 中央：雞湯文字（內容過長時可上下滾動） -->
+            <div class="chat-result-inner max-w-3xl mx-auto text-center w-full">
                 <h2 id="chat-translation-text" class="font-medium text-black mb-4" style="text-wrap: balance; line-break: strict;"></h2>
                 <h4 id="chat-en-text" class="en font-normal text-black mb-8" style="display: none; text-wrap: balance;"></h4>
                 <p id="chat-context" class="mt-6 mb-8 mx-auto" style="display: none; max-width: 32rem; text-wrap: balance; font-size: var(--fs-5); color: var(--gray-1); line-height: 1.6;"></p>
+                <div id="chat-save-card-wrap" class="flex items-center justify-center" style="display: none;">
+                    <button id="chat-save-card-btn" class="primary-btn btn-solid icon-btn-inline" onclick="saveChatQuoteCard()">
+                        <span class="material-symbols-outlined" aria-hidden="true">download</span>儲存雞湯
+                    </button>
+                </div>
                 <p id="chat-result-hint" class="mt-12 mb-4" style="font-size: var(--fs-6); color: var(--gray-3);">掃描裝置以解讀這句雞湯</p>
             </div>
+        </div>
 
-            <!-- 右下角：客製化入口（先顯示按鈕 → 點擊展開成參數 panel，寬度一致） -->
-            <div id="chat-customize-dock" class="absolute border border-black" style="display: none; background: transparent; overflow: hidden;">
-                <!-- 摺疊狀態：整塊當成按鈕 -->
-                <button id="chat-customize-btn" onclick="enterChatCustomize()"
-                    style="display: block; width: 100%; background: transparent; border: none; padding: 15px 16px 13px; line-height: 1.15; cursor: pointer; font-size: var(--fs-5); color: #000; font-family: var(--font-mix);">
-                    開始客製化
-                </button>
-                <!-- 展開狀態：參數內容，初始藏起來 -->
-                <div id="chat-params-panel" class="flex flex-col gap-5 p-5" style="display: none;">
-                    <!-- 語氣 -->
-                    <div class="flex flex-col gap-3">
-                        <div class="flex justify-between">
-                            <span class="fs-6">更說教</span>
-                            <span class="fs-6">更雞湯</span>
-                        </div>
-                        <input id="param-tone" type="range" min="0" max="100" step="25" value="50" class="param-slider">
-                    </div>
-                    <!-- 長度 -->
-                    <div class="flex flex-col gap-3">
-                        <div class="flex justify-between">
-                            <span class="fs-6">更短</span>
-                            <span class="fs-6">更長</span>
-                        </div>
-                        <input id="param-length" type="range" min="0" max="100" step="25" value="25" class="param-slider">
-                    </div>
-                    <!-- 英文開關：已移除，英文固定顯示 -->
-                    <input id="param-en-toggle" type="checkbox" checked style="display: none;">
-                    <!-- 收藏 CTA（暫時隱藏） -->
-                    <button id="chat-save-btn" onclick="saveChatQuote()" style="background:#000; color:#fff; border:none; padding:12px 16px 10px; line-height:1.15; cursor:pointer; font-size: var(--fs-6); width:100%; display:none;">收藏</button>
+        <!-- 右下角：客製化入口（先顯示按鈕 → 點擊展開成參數 panel，可收起查看脈絡） -->
+        <div id="chat-customize-dock" class="absolute border border-black" style="display: none; background: #f2f2f2; overflow: hidden;">
+            <!-- 摺疊狀態：整塊當成按鈕 -->
+            <button id="chat-customize-btn" onclick="enterChatCustomize()"
+                style="display: block; width: 100%; background: transparent; border: none; padding: 15px 16px 13px; line-height: 1.15; cursor: pointer; font-size: var(--fs-5); color: #000; font-family: var(--font-mix);">
+                開始客製化
+            </button>
+            <!-- 展開狀態：參數內容，初始藏起來 -->
+            <div id="chat-params-panel" class="flex flex-col gap-5 pt-3.5 px-5 pb-5" style="display: none;">
+                <div class="chat-params-header">
+                    <span class="fs-6" style="color: var(--gray-2);">客製化</span>
+                    <button type="button" id="chat-customize-close" class="chat-customize-close-btn" onclick="exitChatCustomize()" aria-label="收起客製化" title="收起客製化">
+                        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                    </button>
                 </div>
+                <!-- 語氣 -->
+                <div class="flex flex-col gap-3">
+                    <div class="flex justify-between">
+                        <span class="fs-6">更說教</span>
+                        <span class="fs-6">更雞湯</span>
+                    </div>
+                    <input id="param-tone" type="range" min="0" max="100" step="25" value="50" class="param-slider">
+                </div>
+                <!-- 長度 -->
+                <div class="flex flex-col gap-3">
+                    <div class="flex justify-between">
+                        <span class="fs-6">更短</span>
+                        <span class="fs-6">更長</span>
+                    </div>
+                    <input id="param-length" type="range" min="0" max="100" step="25" value="25" class="param-slider">
+                </div>
+                <!-- 英文開關：已移除，英文固定顯示 -->
+                <input id="param-en-toggle" type="checkbox" checked style="display: none;">
+                <!-- 收藏 CTA（暫時隱藏） -->
+                <button id="chat-save-btn" onclick="saveChatQuote()" style="background:#000; color:#fff; border:none; padding:12px 16px 10px; line-height:1.15; cursor:pointer; font-size: var(--fs-6); width:100%; display:none;">收藏</button>
             </div>
         </div>
     </div>
@@ -382,10 +394,8 @@
                 </div>
 
                 <!-- 左下角：語言切換（Logo 上方）+ 專案 Logo -->
-                <div id="info-bottom-brand" class="absolute bottom-8 left-8 flex flex-col items-start gap-4">
-                    <button type="button" id="info-lang-btn" class="info-lang-btn" onclick="toggleInfoLang()" aria-label="切換語言 / Switch language">
-                        <span data-lang-opt="zh" class="active">中</span><span class="info-lang-sep">/</span><span data-lang-opt="en" class="en">EN</span>
-                    </button>
+                <div id="info-bottom-brand" class="absolute bottom-8 left-8 flex flex-col items-start gap-8">
+                    <button type="button" id="info-lang-btn" class="info-lang-btn en" onclick="toggleInfoLang()" aria-label="Switch to English">EN</button>
                     <img src="Logo/雞湯Logo.png" alt="Logo" class="w-24">
                 </div>
             </div>
@@ -686,8 +696,8 @@
     </div>
 
     <!-- JavaScript -->
-    <script src="js/config.js?v=20261103y"></script>
-    <script src="js/nfc.js?v=20261103y"></script>
+    <script src="js/config.js?v=20261104d"></script>
+    <script src="js/nfc.js?v=20261104d"></script>
     <!-- 收藏雞湯 Overlay -->
     <div id="save-overlay" style="display:none; position:fixed; inset:0; background:#ffffff; z-index:500; box-sizing:border-box;">
         <div class="flex w-full h-full">
@@ -794,7 +804,7 @@
     };
     </script>
 
-    <script src="js/main.js?v=20261103y"></script>
-    <script src="js/test-mode.js?v=20261103y"></script>
+    <script src="js/main.js?v=20261104d"></script>
+    <script src="js/test-mode.js?v=20261104d"></script>
 </body>
 </html>

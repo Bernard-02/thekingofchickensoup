@@ -59,6 +59,7 @@ module.exports = async function handler(req, res) {
 注意：
 - 不要改變原意
 - 英文風格：natural conversational English（可用縮寫如 you're / don't / it's）
+- 英文若使用破折號（—），前後請各加一個空格（例如 word — word）
 - 只回傳英文翻譯，不要加任何其他文字或格式`;
 
         try {
@@ -70,7 +71,7 @@ module.exports = async function handler(req, res) {
                 !!claudeKey,
                 'translate'
             );
-            return res.status(200).json({ textEN: result.trim() });
+            return res.status(200).json({ textEN: result.trim().replace(/\s*—\s*/g, ' — ') });
         } catch (err) {
             const isQuota = /429|RESOURCE_EXHAUSTED|quota/i.test(err.message || '');
             return res.status(isQuota ? 429 : 502).json({
@@ -186,7 +187,7 @@ ${examples}
 - 要像說話一樣自然，不要太文藝
 - ⚠ **絕對不要出現「我」這個代名詞**（只限 \`tonesCN\` 裡面的雞湯語錄；\`retry_message\` 作為對話回覆可以使用「我」）。你寫的雞湯是給觀眾看的觀察與提醒，語句要是「你 / 他 / 人 / 事 / 一般陳述」。寫完掃一遍，有「我」就重寫。
 
-另外，請把**第 ${toneIdx + 1} 個版本**翻譯成自然對話的英文（可用縮寫如 you're / don't / it's，不要太正式、也不要太破碎）。不要改變原意。
+另外，請把**第 ${toneIdx + 1} 個版本**翻譯成自然對話的英文（可用縮寫如 you're / don't / it's，不要太正式、也不要太破碎）。不要改變原意。英文若使用破折號（—），前後請各加一個空格（例如 word — word）。
 
 ${Array.isArray(avoidCN) && avoidCN.length > 0 ? `⚠ 重要：你之前已經寫過這些版本，請**不要重複**（連相似的意思、相似的結構都避開，換新的角度或比喻）：
 ${avoidCN.filter(Boolean).map((s, i) => `${i + 1}. ${s}`).join('\n')}
@@ -268,6 +269,9 @@ ${profile}
                     result.tonesCN = new Array(5).fill(fb);
                 }
                 result.textCN = result.tonesCN[toneIdx] || result.tonesCN[2];
+                if (typeof result.textEN === 'string') {
+                    result.textEN = result.textEN.replace(/\s*—\s*/g, ' — ');
+                }
                 result.soupName = typeof result.soupName === 'string' ? result.soupName.trim() : '';
             }
             return result;

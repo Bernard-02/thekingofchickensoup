@@ -1,7 +1,9 @@
 // card.js — 從 URL hash 解卡片資料，排版成 1080×1920 → 拍成 PNG 當預覽，提供儲存
 // URL 格式： https://.../card.html#d=<base64-url-of-json>
-// JSON 欄位：{ n?, cn, en?, r?, bg?, txt?, bd?, nb? }
-//   n : 雞湯編號（可選，AI 雞湯沒有）
+// JSON 欄位：{ n?, dt?, m?, cn, en?, r?, bg?, txt?, bd?, nb? }
+//   n : 雞湯編號（可選，雞湯王使用）
+//   dt: 日期字串 YYYYMMDD（可選，AI 雞湯學徒使用）
+//   m : 吉祥物類型（'apprentice' 用雞湯學徒，其餘預設雞湯王）
 //   cn: 中文語錄（必填）
 //   en: 英文翻譯（可選）
 //   r : reasoning/解讀文字（可選）
@@ -60,7 +62,8 @@
             return;
         }
 
-        setText('card-num', data.n ? `#${data.n}` : '');
+        const topLabel = data.n ? `#${data.n}` : (data.dt ? `#${data.dt}` : '');
+        setText('card-num', topLabel);
         setText('card-cn', data.cn);
         setText('card-en', data.en);
         setText('card-reasoning', data.r);
@@ -81,7 +84,7 @@
         const mascot = document.getElementById('card-mascot');
         logo.src = isLightBg ? 'Logo/雞湯Logo.png' : 'Logo/雞湯Logo White.png';
         if (mascot) {
-            mascot.src = 'Images/雞湯王.png';
+            mascot.src = data.m === 'apprentice' ? 'Images/雞湯學徒.png' : 'Images/雞湯王.png';
             await mascot.decode().catch(() => {});
             if (!isLightBg && mascot.naturalWidth) {
                 const c = document.createElement('canvas');
@@ -105,8 +108,8 @@
         // 字型（unicode-range 分檔，要指定這段字才會載到對的檔）、logo / 圖片都到齊才拍
         await Promise.all([
             document.fonts.load('500 58px "Noto Sans TC"', data.cn),
-            document.fonts.load('450 54px "Inter Local"', `#${data.n || ''} ${data.en || ''}`),
-            document.fonts.load('450 54px "Inter"', `#${data.n || ''} ${data.en || ''}`).catch(() => {}),
+            document.fonts.load('450 54px "Inter Local"', `${topLabel} ${data.en || ''}`),
+            document.fonts.load('450 54px "Inter"', `${topLabel} ${data.en || ''}`).catch(() => {}),
             logo.decode().catch(() => {}),
         ]);
         await document.fonts.ready;
@@ -114,7 +117,7 @@
         try {
             const canvas = await html2canvas(card, { scale: 1, backgroundColor: null, logging: false });
             const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
-            imgFile = new File([blob], `chicken-soup-${data.n || 'quote'}.png`, { type: 'image/png' });
+            imgFile = new File([blob], `chicken-soup-${data.n || data.dt || 'quote'}.png`, { type: 'image/png' });
         } catch (e) {
             console.error('[card] 出圖失敗:', e);
             showError('卡片做不出來，重新整理再試一次？');
