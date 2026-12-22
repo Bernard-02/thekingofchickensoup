@@ -789,7 +789,21 @@ p  { font-size: var(--fs-5); }
     background: var(--gray-4) !important;
 }
 #chat-messages {
-    padding-top: calc(var(--page-pad) + 2rem);
+    padding-top: calc(var(--page-pad) + 4.5rem);
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(var(--page-pad) + 2.5rem),
+        #000 calc(var(--page-pad) + 6rem),
+        #000 100%
+    );
+    mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(var(--page-pad) + 2.5rem),
+        #000 calc(var(--page-pad) + 6rem),
+        #000 100%
+    );
 }
 
 /* Quote slide backdrop（左半邊，點擊關閉） */
